@@ -2,6 +2,7 @@ import { esc, safeUrl } from '../../shared/esc.js';
 import { formatDate, formatDateTime, daysInProgram, PRIOR_COMMITMENT_LABELS } from '../../shared/format.js';
 import { computeGraduationProgress } from '../../shared/program.js';
 import { buildTrendChart } from '../../shared/chart.js';
+import { LEAD_TYPES, LEAD_STATUSES, leadTypeLabel, leadStatusLabel, localIsoDate, summarizeLeads } from '../../shared/leads.js';
 import { state, isAdmin, isMyMentee, mentorName } from '../state.js';
 import { dom, setHeader, statusClass, detailLine, sharedBadge, MENTOR_ONLY_BADGE } from './common.js';
 import { renderDashboard } from './dashboard.js';
@@ -229,6 +230,40 @@ function renderFeedbackList(menteeId) {
   }).join('');
 }
 
+// Read-only: mentors and admin can see a mentee's leads but never edit them.
+export function renderLeadsSummary(leads, today = localIsoDate()) {
+  if (!leads.length) {
+    return `<div class="card p-6 text-sm text-navy-700/50" data-leads-summary>No leads tracked yet. Mentees add leads in their portal (Leads tab).</div>`;
+  }
+  const s = summarizeLeads(leads, today);
+  const chips = (pairs, counts) => pairs
+    .filter(([k]) => counts[k])
+    .map(([k, l]) => `<span class="inline-block text-xs px-2 py-0.5 rounded-full bg-navy-100 mr-1 mb-1">${esc(l)} · ${esc(counts[k])}</span>`)
+    .join('') || '<span class="text-navy-700/40">—</span>';
+  const shown = s.overdue.slice(0, 10);
+  return `
+    <div class="card p-6" data-leads-summary>
+      <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm mb-3">
+        <div><span class="text-navy-700/50">Total</span> <span class="font-medium">${esc(s.total)}</span></div>
+        <div><span class="text-navy-700/50">Open</span> <span class="font-medium">${esc(s.open)}</span></div>
+        <div><span class="text-navy-700/50">Due today</span> <span class="font-medium">${esc(s.dueToday)}</span></div>
+        <div><span class="text-navy-700/50">Overdue</span> <span class="font-medium ${s.overdue.length ? 'text-red-700' : ''}">${esc(s.overdue.length)}</span></div>
+        <div><span class="text-navy-700/50">Last contact</span> <span class="font-medium">${esc(s.lastContact ? formatDate(s.lastContact) : '—')}</span></div>
+      </div>
+      <div class="text-sm mt-2"><span class="text-navy-700/50">By type:</span> ${chips(LEAD_TYPES, s.byType)}</div>
+      <div class="text-sm mt-1"><span class="text-navy-700/50">By status:</span> ${chips(LEAD_STATUSES, s.byStatus)}</div>
+      ${shown.length ? `
+        <div class="mt-4 pt-4 border-t border-navy-100">
+          <div class="text-sm font-medium text-red-700 mb-2">Overdue follow-ups</div>
+          <ul class="text-sm divide-y divide-navy-50">
+            ${shown.map(l => `<li class="flex justify-between gap-3 py-1.5"><span>${esc(l.name)} <span class="text-navy-700/50">· ${esc(leadTypeLabel(l.lead_type))} · ${esc(leadStatusLabel(l.status))}</span></span><span class="text-red-700 whitespace-nowrap">${esc(formatDate(l.next_follow_up_on))}</span></li>`).join('')}
+          </ul>
+          ${s.overdue.length > shown.length ? `<div class="text-xs text-navy-700/50 mt-1">+ ${esc(s.overdue.length - shown.length)} more</div>` : ''}
+        </div>` : ''}
+      <div class="text-xs text-navy-700/40 mt-3">Read only. Contact details stay with the mentee.</div>
+    </div>`;
+}
+
 export function renderMenteeDetail(id) {
   const m = state.mentees.find(x => x.id === id);
   if (!m) return renderDashboard();
@@ -281,6 +316,10 @@ export function renderMenteeDetail(id) {
         <div>
           <h3 class="section-title text-xl mb-4">Help Requests</h3>
           <div class="space-y-4">${renderHelpRequests(m.id, canManage, isMyMentee(m.id))}</div>
+        </div>
+        <div>
+          <h3 class="section-title text-xl mb-4">Leads</h3>
+          ${renderLeadsSummary((state.leads || []).filter(l => l.mentee_id === m.id))}
         </div>
         <div>
           <h3 class="section-title text-xl mb-4">Weekly Self Check-Ins</h3>

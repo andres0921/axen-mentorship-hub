@@ -35,3 +35,6 @@
 \set j_p   '{"sub":"30000000-0000-0000-0000-000000000001","role":"authenticated"}'
 \set j_anon '{"role":"anon"}'
 \set j_svc '{"role":"service_role"}'
+\set lead_a 'ea000000-0000-0000-0000-000000000001'
+\set lead_b 'eb000000-0000-0000-0000-000000000001'
+\set lead_c 'ec000000-0000-0000-0000-000000000001'

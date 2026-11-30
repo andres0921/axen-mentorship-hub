@@ -154,7 +154,8 @@ function progressCard() {
     </div>`;
 }
 
-export function homeScreen() {
+// followUps: pre-rendered "Follow-ups due today" card (views/leads.js)
+export function homeScreen({ followUps = '' } = {}) {
   const me = m.mentee;
   const sci = thisWeeksSelfCheckIn();
   const next = nextCheckIn();
@@ -179,6 +180,8 @@ export function homeScreen() {
              ${sci.reviewed_at ? '' : `<a href="#checkin/${esc(sci.id)}" class="text-sm px-4 py-2 rounded-xl border border-navy-200">Edit</a>`}
            </div>`
         : `<a href="#checkin" class="block w-full text-center btn-primary py-4 rounded-2xl text-base">Submit this week’s check-in</a>`}
+
+      ${followUps}
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="${CARD}">

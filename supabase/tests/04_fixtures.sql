@@ -79,3 +79,36 @@ insert into public.help_requests (mentee_id, category, urgency, message) values 
 commit;
 update public.self_check_ins set id = :'sci_b' where mentee_id = :'mb';
 update public.help_requests  set id = :'hr_b'  where mentee_id = :'mb';
+
+-- Lead tracker (0005): each mentee owns one lead; A logs two interactions.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_a', true);
+insert into public.leads (mentee_id, name, lead_type, phone, email, last_contacted_at, next_follow_up_on)
+values (:'ma', 'LEAD-A', 'investor', '555-0100', 'lead-a@example.com', '2026-02-20', '2026-03-01');
+commit;
+update public.leads set id = :'lead_a' where mentee_id = :'ma';
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_b', true);
+insert into public.leads (mentee_id, name, lead_type, status) values (:'mb', 'LEAD-B', 'seller', 'nurturing');
+commit;
+update public.leads set id = :'lead_b' where mentee_id = :'mb';
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_c', true);
+insert into public.leads (mentee_id, name, lead_type) values (:'mc', 'LEAD-C', 'mortgage');
+commit;
+update public.leads set id = :'lead_c' where mentee_id = :'mc';
+
+-- trigger: newer contact + follow-up, then an older one without follow-up
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_a', true);
+insert into public.lead_interactions (lead_id, mentee_id, occurred_on, kind, note, follow_up_on)
+values (:'lead_a', :'ma', '2026-02-25', 'call', 'Talked about duplexes', '2026-03-05');
+insert into public.lead_interactions (lead_id, mentee_id, occurred_on, kind, note)
+values (:'lead_a', :'ma', '2026-02-10', 'text', 'Older text');
+commit;

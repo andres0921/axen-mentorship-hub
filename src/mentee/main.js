@@ -1,5 +1,6 @@
 // AXEN Mentorship Hub — mentee portal entry point (/mentee/).
-// Mobile-first, hash-routed: #home #checkin[/id] #sessions #feedback #help #account
+// Mobile-first, hash-routed: #home #checkin[/id] #leads[/new|/id[/edit]] #log[/leadId]
+// #sessions #feedback #help #account
 import '../styles.css';
 import { supabase } from '../shared/supabase.js';
 import { fetchRole, homePathForRole, signOut } from '../shared/auth.js';
@@ -15,10 +16,16 @@ import {
   welcomeScreen, homeScreen, checkInScreen, readSelfCheckInForm, sessionsScreen,
   feedbackScreen, helpScreen, accountScreen,
 } from './views/screens.js';
+import {
+  leadsScreen, leadDetailScreen, leadFormScreen, logInteractionScreen, followUpsCard, leadFilters,
+} from './views/leads.js';
+import { localIsoDate, readLeadFields, readInteractionFields } from '../shared/leads.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['signin', 'not-set-up', 'loading', 'app'];
-const TABS = new Set(['home', 'checkin', 'sessions', 'feedback', 'help', 'account']);
+const TABS = new Set(['home', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'help', 'account']);
+// Routes that highlight another tab in the bottom bar.
+const TAB_FOR = { log: 'leads' };
 
 // OAuth return error (e.g. Google account not invited): read before
 // supabase-js handles the URL, then tidy the address bar.
@@ -57,8 +64,8 @@ function errorText(err) {
 // ---------------------------------------------------------------------------
 function parseHash() {
   const raw = window.location.hash.replace(/^#/, '');
-  const [tab, id] = raw.split('/');
-  return { tab: TABS.has(tab) ? tab : 'home', id: id || null };
+  const [tab, id, sub] = raw.split('/');
+  return { tab: TABS.has(tab) ? tab : 'home', id: id || null, sub: sub || null };
 }
 
 function render() {
@@ -72,12 +79,18 @@ function render() {
   } else {
     const route = parseHash();
     tab = route.tab;
+    const today = localIsoDate();
     if (tab === 'checkin') html = checkInScreen(route.id);
+    else if (tab === 'leads' && route.id === 'new') html = leadFormScreen(null, today);
+    else if (tab === 'leads' && route.id && route.sub === 'edit') html = leadFormScreen(route.id, today);
+    else if (tab === 'leads' && route.id) html = leadDetailScreen(route.id, today);
+    else if (tab === 'leads') html = leadsScreen(today);
+    else if (tab === 'log') html = logInteractionScreen(route.id, today);
     else if (tab === 'sessions') html = sessionsScreen();
     else if (tab === 'feedback') html = feedbackScreen();
     else if (tab === 'help') html = helpScreen();
     else if (tab === 'account') html = accountScreen(currentUser && currentUser.email);
-    else html = homeScreen();
+    else html = homeScreen({ followUps: followUpsCard(today) });
   }
   const banner = flash
     ? `<div class="mb-4 text-sm p-3 rounded-xl ${flash.kind === 'error' ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}" role="status">${esc(flash.text)}</div>`
@@ -89,7 +102,7 @@ function render() {
   app.classList.add('view-enter');
   setTimeout(() => app.classList.remove('view-enter'), 250);
   document.querySelectorAll('.tab-btn').forEach(a => {
-    const active = a.dataset.tab === tab;
+    const active = a.dataset.tab === (TAB_FOR[tab] || tab);
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -198,6 +211,27 @@ registerActions({
     setFlash('Request cancelled.');
     render();
   }),
+  'lead-filter': (el) => {
+    if (el.dataset.filter in leadFilters) leadFilters[el.dataset.filter] = el.value;
+    render();
+  },
+  'quick-date': (el) => {
+    const input = $(el.dataset.target);
+    if (input) input.value = el.dataset.date || '';
+  },
+  'delete-lead': (el) => withButton(el, async () => {
+    if (!confirm('Delete this lead and all of its activity? This can’t be undone.')) return;
+    await data.deleteLead(el.dataset.id);
+    await data.loadLeads();
+    setFlash('Lead deleted.');
+    go('#leads');
+  }),
+  'delete-interaction': (el) => withButton(el, async () => {
+    if (!confirm('Delete this interaction? The lead’s dates stay as they are.')) return;
+    await data.deleteInteraction(el.dataset.id);
+    await data.loadLeads();
+    render();
+  }),
   'help-category': (el) => {
     const note = $('help-personal-note');
     if (note) note.classList.toggle('hidden', el.value !== 'personal');
@@ -235,6 +269,21 @@ async function onSubmit(form) {
     await data.loadAll();
     setFlash('Sent. Your mentor will get back to you.');
     render();
+  } else if (form.id === 'lead-form') {
+    const fd = new FormData(form);
+    const fields = readLeadFields((k) => fd.get(k));
+    const editing = !!form.dataset.id;
+    const id = await data.saveLead(form.dataset.id || null, fields);
+    await data.loadLeads();
+    setFlash(editing ? 'Lead saved.' : 'Lead added.');
+    go('#leads/' + id);
+  } else if (form.id === 'interaction-form') {
+    const fd = new FormData(form);
+    const fields = readInteractionFields((k) => fd.get(k), localIsoDate());
+    await data.logInteraction(fields);
+    await data.loadLeads();
+    setFlash(fields.follow_up_on ? 'Logged. Follow-up scheduled.' : 'Logged.');
+    go('#leads/' + fields.lead_id);
   } else if (form.id === 'phone-form') {
     await data.updateMyPhone((new FormData(form).get('phone') || '').toString().trim());
     await data.loadMenteeRow();
@@ -253,8 +302,16 @@ document.addEventListener('submit', async (e) => {
     await onSubmit(form);
   } catch (err) {
     console.error(err);
-    setFlash(errorText(err), 'error');
-    render();
+    // Forms with an inline error slot keep what the user typed.
+    const slot = form.isConnected ? form.querySelector('[data-form-error]') : null;
+    if (slot) {
+      slot.textContent = errorText(err);
+      slot.classList.remove('hidden');
+      slot.scrollIntoView({ block: 'center' });
+    } else {
+      setFlash(errorText(err), 'error');
+      render();
+    }
   } finally {
     if (btn) btn.disabled = false;
   }

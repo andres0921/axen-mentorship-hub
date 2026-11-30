@@ -4,11 +4,17 @@
 import { supabase } from '../shared/supabase.js';
 import { throwIfError } from '../shared/format.js';
 import { loadProgramSettings } from '../shared/program.js';
+import { isMissingTable } from '../shared/leads.js';
 import { INVITE_FUNCTION, SUPABASE_URL, SUPABASE_ANON_KEY } from '../shared/config.js';
 import { state, render, isAdmin } from './state.js';
 
 export async function loadFromSupabase() {
   if (!state.user) return;
+  // Read-only lead summary (RLS: own mentees / admin all). No contact details
+  // are selected. Tolerates migration 0005 not being applied yet.
+  // (query builders are lazy thenables; Promise.resolve starts it now)
+  const leadsPromise = Promise.resolve(supabase.from('leads')
+    .select('id, mentee_id, name, lead_type, status, last_contacted_at, next_follow_up_on, updated_at'));
   const [menteesRes, checkInsRes, escalationsRes, graduationsRes, feedbackRes, kickoffsRes,
     notesRes, ciPrivRes, fbPrivRes, selfRes, helpRes, invRes, profilesRes] = await Promise.all([
     supabase.from('mentees').select('*').order('created_at', { ascending: false }),
@@ -26,6 +32,8 @@ export async function loadFromSupabase() {
     supabase.from('profiles').select('id, role, full_name, email'),
     loadProgramSettings(supabase),
   ]);
+  const leadsRes = await leadsPromise;
+  if (leadsRes.error && !isMissingTable(leadsRes.error)) throwIfError(leadsRes.error, 'Could not load leads');
   throwIfError(menteesRes.error, 'Could not load mentees');
   throwIfError(checkInsRes.error, 'Could not load check-ins');
   throwIfError(escalationsRes.error, 'Could not load escalations');
@@ -100,6 +108,7 @@ export async function loadFromSupabase() {
   state.selfCheckIns = selfRes.data || [];
   state.helpRequests = helpRes.data || [];
   state.invitations = invRes.data || [];
+  state.leads = leadsRes.error ? [] : (leadsRes.data || []);
   state.profiles = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
   render();
 }
