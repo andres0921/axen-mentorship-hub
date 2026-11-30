@@ -30,6 +30,11 @@ There is no public sign-up. Roles live in `public.profiles.role`
   check-in, current commitment, latest feedback), weekly self check-in (editable
   until reviewed), sessions (kickoff plus shared check-ins and score trend),
   feedback ("Got it"), get help, account (phone, sign out).
+- **Lead tracker:** mentees track leads (investor / seller / first-time buyer /
+  mortgage), log interactions, and set follow-ups. Home shows "Follow-ups due today",
+  and a daily Vercel Cron emails a reminder digest. Mentors and the admin get a
+  read-only summary on the mentee page. See **`docs/LEAD_TRACKER.md`** (features,
+  schema, go-live steps).
 
 Graduation requires **4 closed transactions** (confirmed by Andres; there are
 no per-stage deal targets). The number lives in one place, `public.program_settings`,
@@ -47,7 +52,8 @@ src/mentee/              data.js (mentee-safe queries only), views/screens.js
 src/styles.css           Tailwind + custom styles
 public/assets/           logo (copied to dist/assets/)
 supabase/schema.sql      original schema (already applied; do NOT re-run after migrations)
-supabase/migrations/     0001..0004 + README (apply order, admin setup)
+supabase/migrations/     0001..0005 + README (apply order, admin setup)
+api/cron/lead-reminders.js  Vercel cron: daily follow-up reminder emails (logic in api/_lib/reminders.js)
 supabase/functions/invite-mentee/   Edge Function (invite / resend / revoke)
 supabase/tests/, scripts/test-rls.sh  RLS test suite (local throwaway Postgres)
 tests/                   vitest unit tests + dist smoke test
