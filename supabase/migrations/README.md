@@ -11,7 +11,17 @@ this folder and must be applied **in order**:
 | `0003_drop_old_private_columns.sql` | re-copies anything new, verifies nothing would be lost, then **drops** `mentees.notes`, `check_ins.general_assessment_notes / verification_notes / escalation_flag / escalation_notes`, `mentor_feedback.private_notes / overall_rating` |
 | `0004_mentee_portal.sql` | mentee link columns, invitations, share flags, `self_check_ins`, `help_requests`, `program_settings`, graduation approval workflow, mentee RPCs. Refuses to run unless 0003 has run |
 
-All four are idempotent (safe to re-run).
+| `0005_lead_tracker.sql` | mentee lead tracker: `leads`, `lead_interactions` (insert trigger updates the lead's `last_contacted_at` / `next_follow_up_on`), `lead_reminders` (service-role-only log for the daily reminder email). Mentee: full CRUD on own rows; assigned mentor + admin: read only. Refuses to run unless 0004 has run. See `docs/LEAD_TRACKER.md` |
+
+All five are idempotent (safe to re-run).
+
+### 0005 (lead tracker) on the live project
+
+0001–0004 are already live. 0005 only **adds** tables, so it doesn't break the
+running app and can be applied any time **before** the lead-tracker code is
+merged to `main` (the app tolerates the tables being missing, but the Leads tab
+stays empty until they exist). SQL Editor → paste `0005_lead_tracker.sql` → **Run**.
+Go-live checklist (Vercel env vars, cron): `docs/LEAD_TRACKER.md`.
 
 ## ⚠️ Timing: 0003 breaks the old app
 

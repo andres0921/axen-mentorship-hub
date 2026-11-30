@@ -329,7 +329,10 @@ select set_config('request.jwt.claims', :'j_p', true);
 select tst.eq('19 P: 0 rows in ' || t, tst.cnt('select 1 from public.' || t), 0::bigint)
 from unnest(array['mentees','check_ins','escalations','graduation_recommendations','mentor_feedback','kickoff_sessions',
                   'mentee_private_notes','check_in_private','mentor_feedback_private','invitations','self_check_ins',
-                  'help_requests','program_settings']) t;
+                  'help_requests','program_settings','leads','lead_interactions']) t;
+select tst.eq('19 P: lead_reminders -> 42501', tst.err('select 1 from public.lead_reminders'), '42501');
+select tst.eq('19 P: insert lead -> 42501',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
 select tst.eq('19 P: sees only own profile', tst.cnt('select 1 from public.profiles'), 1::bigint);
 select tst.eq('19 P: insert mentees -> 42501',
   tst.err(format('insert into public.mentees (user_id, full_name) values (%L, %L)', :'up', 'Fake')), '42501');
@@ -355,7 +358,7 @@ select set_config('request.jwt.claims', :'j_anon', true);
 select tst.eq('20 anon: permission denied on ' || t, tst.err('select 1 from public.' || t), '42501')
 from unnest(array['mentees','check_ins','escalations','graduation_recommendations','mentor_feedback','kickoff_sessions',
                   'mentee_private_notes','check_in_private','mentor_feedback_private','invitations','self_check_ins',
-                  'help_requests','program_settings','profiles']) t;
+                  'help_requests','program_settings','profiles','leads','lead_interactions','lead_reminders']) t;
 select tst.eq('20 anon: RPC ' || f || ' -> 42501', tst.err('select public.' || f), '42501')
 from unnest(array['get_my_graduation_progress()', 'accept_invitation()', 'get_my_mentor()',
                   $$auth_user_id_by_email('m1@example.com')$$, $$update_my_phone('1')$$]) f;
@@ -370,6 +373,106 @@ set local role service_role;
 select set_config('request.jwt.claims', :'j_svc', true);
 select tst.eq('svc: auth_user_id_by_email finds user (case-insensitive)', public.auth_user_id_by_email(' ALICE@example.com ')::text, :'ua');
 select tst.eq('svc: auth_user_id_by_email unknown -> null', public.auth_user_id_by_email('nobody@example.com'), null::uuid);
+rollback;
+
+-- ===========================================================================
+-- Case 22: lead tracker (0005). State here: C has been reassigned to M1.
+-- ===========================================================================
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_a', true);
+select tst.eq('22 A: leads = own only', tst.cnt('select 1 from public.leads'), 1::bigint);
+select tst.eq('22 A: never sees B lead', tst.cnt(format('select 1 from public.leads where id = %L', :'lead_b')), 0::bigint);
+select tst.eq('22 A: interactions = own (2)', tst.cnt('select 1 from public.lead_interactions'), 2::bigint);
+select tst.eq('22 A: trigger set last_contacted_at = max(occurred_on)',
+  (select last_contacted_at from public.leads where id = :'lead_a'), '2026-02-25'::date);
+select tst.eq('22 A: trigger set next_follow_up_on from interaction',
+  (select next_follow_up_on from public.leads where id = :'lead_a'), '2026-03-05'::date);
+select tst.eq('22 A: insert own lead -> OK',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'New', 'first_time_buyer')), 'OK');
+select tst.eq('22 A: insert lead for B -> 42501',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'mb', 'x', 'seller')), '42501');
+select tst.eq('22 A: invalid lead_type -> 23514',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'renter')), '23514');
+select tst.eq('22 A: invalid status -> 23514',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type, status) values (%L, %L, %L, %L)', :'ma', 'x', 'seller', 'won')), '23514');
+select tst.eq('22 A: blank name -> 23514',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', '  ', 'seller')), '23514');
+select tst.eq('22 A: update own lead -> 1 row',
+  tst.affected(format('update public.leads set status = %L where id = %L', 'appointment_set', :'lead_a')), 1::bigint);
+select tst.eq('22 A: move own lead to B -> 42501',
+  tst.err(format('update public.leads set mentee_id = %L where id = %L', :'mb', :'lead_a')), '42501');
+select tst.eq('22 A: update B lead -> 0 rows',
+  tst.affected(format('update public.leads set name = %L where id = %L', 'x', :'lead_b')), 0::bigint);
+select tst.eq('22 A: delete B lead -> 0 rows',
+  tst.affected(format('delete from public.leads where id = %L', :'lead_b')), 0::bigint);
+select tst.eq('22 A: delete own lead -> 1 row',
+  tst.affected(format('delete from public.leads where id = %L', :'lead_a')), 1::bigint);
+select tst.eq('22 A: interaction on B lead (as A) -> FK 23503',
+  tst.err(format('insert into public.lead_interactions (lead_id, mentee_id) values (%L, %L)', :'lead_b', :'ma')), '23503');
+select tst.eq('22 A: interaction as B -> 42501',
+  tst.err(format('insert into public.lead_interactions (lead_id, mentee_id) values (%L, %L)', :'lead_b', :'mb')), '42501');
+select tst.eq('22 A: delete own interactions -> 2 rows', tst.affected('delete from public.lead_interactions'), 2::bigint);
+select tst.eq('22 A: lead_reminders -> 42501', tst.err('select 1 from public.lead_reminders'), '42501');
+-- older contact with a follow-up: last contact stays, follow-up moves
+insert into public.lead_interactions (lead_id, mentee_id, occurred_on, kind, follow_up_on)
+values (:'lead_a', :'ma', '2026-02-01', 'email', '2026-04-01');
+select tst.eq('22 A: older interaction keeps last_contacted_at',
+  (select last_contacted_at from public.leads where id = :'lead_a'), '2026-02-25'::date);
+select tst.eq('22 A: older interaction still sets follow-up',
+  (select next_follow_up_on from public.leads where id = :'lead_a'), '2026-04-01'::date);
+-- default occurred_on = today; no follow-up keeps the existing one
+insert into public.lead_interactions (lead_id, mentee_id, kind) values (:'lead_a', :'ma', 'in_person');
+select tst.eq('22 A: interaction today -> last_contacted_at = today',
+  (select last_contacted_at from public.leads where id = :'lead_a'), current_date);
+select tst.eq('22 A: interaction without follow-up keeps next_follow_up_on',
+  (select next_follow_up_on from public.leads where id = :'lead_a'), '2026-04-01'::date);
+rollback;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_m1', true);
+select tst.eq('22 M1: leads of own mentees (A, B, C)', tst.cnt('select 1 from public.leads'), 3::bigint);
+select tst.eq('22 M1: interactions of own mentees', tst.cnt('select 1 from public.lead_interactions'), 2::bigint);
+select tst.eq('22 M1: insert lead for A -> 42501',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
+select tst.eq('22 M1: update A lead -> 0 rows',
+  tst.affected(format('update public.leads set status = %L where id = %L', 'lost', :'lead_a')), 0::bigint);
+select tst.eq('22 M1: delete A lead -> 0 rows',
+  tst.affected(format('delete from public.leads where id = %L', :'lead_a')), 0::bigint);
+select tst.eq('22 M1: insert interaction for A -> 42501',
+  tst.err(format('insert into public.lead_interactions (lead_id, mentee_id) values (%L, %L)', :'lead_a', :'ma')), '42501');
+select tst.eq('22 M1: delete A interactions -> 0 rows', tst.affected('delete from public.lead_interactions'), 0::bigint);
+select tst.eq('22 M1: lead_reminders -> 42501', tst.err('select 1 from public.lead_reminders'), '42501');
+rollback;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_m2', true);
+select tst.eq('22 M2: no leads (no mentees after reassign)',
+  tst.cnt('select 1 from public.leads union all select 1 from public.lead_interactions'), 0::bigint);
+rollback;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_adm', true);
+select tst.eq('22 ADM: all leads', tst.cnt('select 1 from public.leads'), 3::bigint);
+select tst.eq('22 ADM: all interactions', tst.cnt('select 1 from public.lead_interactions'), 2::bigint);
+select tst.eq('22 ADM: update leads -> 0 rows', tst.affected($$update public.leads set status = 'lost'$$), 0::bigint);
+select tst.eq('22 ADM: insert lead -> 42501',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
+select tst.eq('22 ADM: lead_reminders -> 42501', tst.err('select 1 from public.lead_reminders'), '42501');
+rollback;
+
+begin;
+set local role service_role;
+select set_config('request.jwt.claims', :'j_svc', true);
+insert into public.lead_reminders (lead_id, follow_up_on) values (:'lead_a', '2026-03-05');
+select tst.eq('22 svc: lead_reminders row written', tst.cnt('select 1 from public.lead_reminders'), 1::bigint);
+select tst.eq('22 svc: duplicate (lead, date) -> 23505',
+  tst.err(format('insert into public.lead_reminders (lead_id, follow_up_on) values (%L, %L)', :'lead_a', '2026-03-05')), '23505');
+select tst.eq('22 svc: sees every lead with its mentee',
+  tst.cnt('select 1 from public.leads l join public.mentees m on m.id = l.mentee_id'), 3::bigint);
 rollback;
 
 -- ===========================================================================
@@ -389,9 +492,11 @@ set local role authenticated;
 select set_config('request.jwt.claims', :'j_a', true);
 select tst.eq('21 A revoked: 0 rows in ' || t, tst.cnt('select 1 from public.' || t), 0::bigint)
 from unnest(array['mentees','check_ins','mentor_feedback','kickoff_sessions','self_check_ins','help_requests',
-                  'program_settings','check_in_private','escalations']) t;
+                  'program_settings','check_in_private','escalations','leads','lead_interactions']) t;
 select tst.eq('21 A revoked: update_my_phone -> 42501', tst.err($$select public.update_my_phone('1')$$), '42501');
 select tst.eq('21 A revoked: progress -> null', public.get_my_graduation_progress(), null::jsonb);
+select tst.eq('21 A revoked: insert lead -> 42501',
+  tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
 select tst.eq('21 A revoked: insert self check-in -> 42501',
   tst.err(format('insert into public.self_check_ins (mentee_id, week_of) values (%L, %L)', :'ma', '2026-04-06')), '42501');
 rollback;
