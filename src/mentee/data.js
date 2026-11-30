@@ -4,6 +4,7 @@
 import { supabase } from '../shared/supabase.js';
 import { throwIfError } from '../shared/format.js';
 import { loadProgramSettings } from '../shared/program.js';
+import { isMissingTable } from '../shared/leads.js';
 
 export const m = {
   mentee: null,
@@ -14,6 +15,9 @@ export const m = {
   feedback: [],
   selfCheckIns: [],
   helpRequests: [],
+  leads: [],
+  interactions: [],
+  leadsAvailable: true,
 };
 
 const CHECK_IN_COLUMNS = [
@@ -62,6 +66,62 @@ export async function loadAll() {
   m.helpRequests = hrRes.data || [];
   m.mentor = Array.isArray(mentorRes.data) ? (mentorRes.data[0] || null) : (mentorRes.data || null);
   m.progress = progRes.data || null;
+  await loadLeads();
+}
+
+// ---------------------------------------------------------------------------
+// Lead tracker (migration 0005). If the tables don't exist yet the Leads tab
+// shows a "not available yet" note instead of breaking the whole portal.
+// ---------------------------------------------------------------------------
+const LEAD_COLUMNS = 'id, name, lead_type, status, phone, email, source, notes, last_contacted_at, next_follow_up_on, created_at, updated_at';
+const INTERACTION_COLUMNS = 'id, lead_id, occurred_on, kind, note, follow_up_on, created_at';
+
+export async function loadLeads() {
+  const [leadsRes, intRes] = await Promise.all([
+    supabase.from('leads').select(LEAD_COLUMNS).order('updated_at', { ascending: false }),
+    supabase.from('lead_interactions').select(INTERACTION_COLUMNS)
+      .order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+  ]);
+  if (isMissingTable(leadsRes.error) || isMissingTable(intRes.error)) {
+    m.leadsAvailable = false;
+    m.leads = [];
+    m.interactions = [];
+    return;
+  }
+  throwIfError(leadsRes.error, 'Could not load your leads');
+  throwIfError(intRes.error, 'Could not load lead activity');
+  m.leadsAvailable = true;
+  m.leads = leadsRes.data || [];
+  m.interactions = intRes.data || [];
+}
+
+export async function saveLead(id, fields) {
+  if (id) {
+    const { data, error } = await supabase.from('leads')
+      .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+    throwIfError(error, 'Could not update the lead');
+    if (!data || !data.length) throw new Error('Could not update the lead: it no longer exists.');
+    return id;
+  }
+  const { data, error } = await supabase.from('leads').insert({ ...fields, mentee_id: m.mentee.id }).select('id').single();
+  throwIfError(error, 'Could not add the lead');
+  return data.id;
+}
+
+export async function deleteLead(id) {
+  const { error } = await supabase.from('leads').delete().eq('id', id);
+  throwIfError(error, 'Could not delete the lead');
+}
+
+// The database trigger updates the lead's last_contacted_at / next_follow_up_on.
+export async function logInteraction(fields) {
+  const { error } = await supabase.from('lead_interactions').insert({ ...fields, mentee_id: m.mentee.id });
+  throwIfError(error, 'Could not log the interaction');
+}
+
+export async function deleteInteraction(id) {
+  const { error } = await supabase.from('lead_interactions').delete().eq('id', id);
+  throwIfError(error, 'Could not delete the interaction');
 }
 
 export async function acceptInvitation() {

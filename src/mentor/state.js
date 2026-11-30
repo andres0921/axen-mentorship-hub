@@ -10,6 +10,7 @@ export function emptyState() {
     selfCheckIns: [],
     helpRequests: [],
     invitations: [],
+    leads: [],
     profiles: {},
     currentView: 'dashboard',
     selectedMenteeId: null,
