@@ -507,3 +507,28 @@ set local role authenticated;
 select set_config('request.jwt.claims', :'j_b', true);
 select tst.eq('21 B unaffected by A revoke', tst.cnt('select 1 from public.mentees'), 1::bigint);
 rollback;
+
+-- ===========================================================================
+-- Case 23: mentor/admin INSERT ... RETURNING a new mentee
+-- The mentor app does .insert().select(), which is INSERT ... RETURNING.
+-- A SELECT policy that looks up ids via STABLE accessible_mentee_ids() misses
+-- the new row (even for admin) and raises 42501. tst.err rolls the row back.
+-- ===========================================================================
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_m1', true);
+select tst.eq('23 M1: insert own mentee returning id -> OK',
+  tst.err(format('insert into public.mentees (user_id, full_name, status) values (%L, %L, %L) returning id', :'m1', 'New Mentee', 'active')), 'OK');
+select tst.eq('23 M1: insert mentee owned by M2 returning id -> 42501',
+  tst.err(format('insert into public.mentees (user_id, full_name) values (%L, %L) returning id', :'m2', 'Not Mine')), '42501');
+rollback;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_adm', true);
+select tst.eq('23 ADM: insert own mentee returning id -> OK',
+  tst.err(format('insert into public.mentees (user_id, full_name, status) values (%L, %L, %L) returning id', :'adm', 'Admin Mentee', 'active')), 'OK');
+-- Admin may update user_id (reassign) but insert still requires user_id = auth.uid()
+select tst.eq('23 ADM: insert mentee owned by M1 returning id -> 42501',
+  tst.err(format('insert into public.mentees (user_id, full_name) values (%L, %L) returning id', :'m1', 'For M1')), '42501');
+rollback;
