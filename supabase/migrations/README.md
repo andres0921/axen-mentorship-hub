@@ -12,9 +12,21 @@ this folder and must be applied **in order**:
 | `0004_mentee_portal.sql` | mentee link columns, invitations, share flags, `self_check_ins`, `help_requests`, `program_settings`, graduation approval workflow, mentee RPCs. Refuses to run unless 0003 has run |
 
 | `0005_lead_tracker.sql` | mentee lead tracker: `leads`, `lead_interactions` (insert trigger updates the lead's `last_contacted_at` / `next_follow_up_on`), `lead_reminders` (service-role-only log for the daily reminder email). Mentee: full CRUD on own rows; assigned mentor + admin: read only. Refuses to run unless 0004 has run. See `docs/LEAD_TRACKER.md` |
+| `0006_PLACEHOLDER` | PLACEHOLDER |
+| `0007_mentor_reviews.sql` | Mentee → mentor reviews: `mentor_reviews` table (mentee INSERT + SELECT own rows) and `mentor_reviews_visible` view for mentors/admins. Anonymous rows hide `mentee_id` from the assigned mentor, even if that person is also admin. 30-day cadence and active-portal eligibility are enforced by a trigger + RLS. Refuses to run unless 0006 has run. See `docs/MENTOR_FEEDBACK_PLAN.md`. |
 | `0006_mentees_select_insert_returning.sql` | Fixes Add Mentee. 0004's `mentees_select` used `id IN (SELECT private.accessible_mentee_ids())`; that STABLE helper reads `mentees` and misses the row being inserted, so `INSERT ... RETURNING` (the app's `.insert().select()`) fails with an RLS error, including for admins. The policy now checks the candidate row directly (owner mentor, own mentee row, or admin). Privacy is unchanged. Refuses to run unless 0004 has run. |
 
 All six are idempotent (safe to re-run).
+
+### 0007 (mentor reviews) on the live project
+
+Apply **before merging** the mentor-reviews PR (or immediately after, before
+mentees try the new form). 0007 only **adds** a table and a view, so the
+running app keeps working until the new code is deployed; the form shows
+"isn't switched on yet" until this runs. SQL Editor → paste
+`0007_mentor_reviews.sql` → **Run**. On success the verification query at the
+bottom returns one row: `status = ok`, `table_exists = true`,
+`view_exists = true`, `rls_enabled = true`, `policies = 2`.
 
 ### 0006 (Add Mentee RLS) on the live project
 
@@ -45,15 +57,15 @@ notes, check-in and feedback saves fail. So:
 ## How to apply
 
 **Option A: SQL Editor (no tooling).** Dashboard → **SQL Editor → New query**.
-For each file in order (`0001` … `0006`): paste the whole file, click
-**Run**, and confirm "Success. No rows returned" before moving to the next one. If a
+For each file in order (`0001` … `0007`): paste the whole file, click
+**Run**, and confirm it succeeded before moving to the next one (0007 ends with a verification row: `status = ok`). If a
 file errors, stop and don't run the next one. 0003 aborts with "Refusing to drop …"
 rather than lose data.
 
 **Option B: Supabase CLI.**
 ```bash
 supabase link --project-ref delfnadofjhlasxafvri
-supabase db push        # applies 0001..0006 in filename order
+supabase db push        # applies 0001..0007 in filename order
 ```
 
 **Do NOT re-run `supabase/schema.sql` after these migrations.** It re-creates the

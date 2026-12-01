@@ -1,6 +1,7 @@
 import { esc } from '../../shared/esc.js';
 import { formatDate, daysInProgram } from '../../shared/format.js';
 import { computeGraduationProgress } from '../../shared/program.js';
+import { summarizeReviews, displayReview } from '../../shared/mentor-reviews.js';
 import { state, myMentees, isAdmin } from '../state.js';
 import { dom, setHeader, statusClass, latestCheckIn, previousCheckIn, trendArrow, avgScore, dealsMeter, emptyState, CTA_CLASS } from './common.js';
 
@@ -74,6 +75,7 @@ export function renderDashboard({ listOnly = false } = {}) {
         <div class="text-2xl md:text-4xl font-display mt-0.5 md:mt-1 text-emerald-700">${graduated}</div>
       </div>
     </div>`;
+  if (!listOnly) html += renderMenteeFeedbackCard(mine);
   // Phones: "Your Mentees" comes first so mentee cards are above the fold;
   // md+: original order (Feedback Due, then Your Mentees). The Mentees view
   // (listOnly) is just the searchable list.
@@ -246,4 +248,52 @@ export function renderCommitments() {
   });
   html += `</div>`;
   dom.app.innerHTML = html;
+}
+
+
+function avgLabel(v) {
+  return v == null ? '—' : String(v);
+}
+
+export function renderMenteeFeedbackCard(mine) {
+  if (state.mentorReviewsAvailable === false) {
+    return `<div class="card p-4 mb-6 md:mb-8 text-sm text-navy-700/60">Feedback from mentees isn’t switched on yet.</div>`;
+  }
+  const mineIds = new Set((mine || []).map(m => m.id));
+  const viewerId = state.user && state.user.id;
+  // Own mentees' reviews, plus this mentor's rows (anonymous ones have no mentee_id
+  // but mentor_id is still present). Admins also see other mentors' reviews here
+  // only if they personally mentor those people — this card is "your" feedback.
+  const rows = (state.mentorReviews || []).filter(r =>
+    r.mentor_id === viewerId || (r.mentee_id && mineIds.has(r.mentee_id)));
+  const summary = summarizeReviews(rows);
+  const recent = rows.slice(0, 8).map(r => displayReview(r, { mentees: state.mentees }));
+  const item = (d) => {
+    const body = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-medium min-w-0 break-words">${esc(d.author)}</div>
+          <div class="text-xs text-navy-700/50 whitespace-nowrap">${esc(formatDate(d.createdAt))}</div>
+        </div>
+        <div class="text-xs text-navy-700/60 mt-1">Overall ${esc(d.overallRating)} · Support ${esc(d.supportRating)} · Guidance ${esc(d.guidanceRating)} · Responsive ${esc(d.responsivenessRating)}</div>
+        ${d.comment ? `<div class="text-sm mt-2 line-clamp-3 whitespace-pre-wrap">${esc(d.comment)}</div>` : ''}
+        ${d.isAnonymous ? '<div class="text-xs text-navy-700/50 mt-1">Sent anonymously</div>' : ''}`;
+    if (d.linkable) {
+      return `<button type="button" data-action="open-mentee" data-mentee-id="${esc(d.menteeId)}" class="w-full text-left py-3 border-t border-navy-50 hover:bg-navy-50 px-1 rounded max-md:min-h-[44px]">${body}</button>`;
+    }
+    return `<div class="py-3 border-t border-navy-50 px-1">${body}</div>`;
+  };
+  return `
+    <div class="card p-4 md:p-6 mb-6 md:mb-8" data-mentee-feedback>
+      <h2 class="font-medium mb-3">Feedback from mentees</h2>
+      ${summary.count ? `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mb-2">
+          <div><div class="text-xs text-navy-700/50">Overall</div><div class="font-display text-2xl">${esc(avgLabel(summary.avgOverall))}</div></div>
+          <div><div class="text-xs text-navy-700/50">Support</div><div class="font-medium">${esc(avgLabel(summary.avgSupport))}</div></div>
+          <div><div class="text-xs text-navy-700/50">Guidance</div><div class="font-medium">${esc(avgLabel(summary.avgGuidance))}</div></div>
+          <div><div class="text-xs text-navy-700/50">Responsive</div><div class="font-medium">${esc(avgLabel(summary.avgResponsiveness))}</div></div>
+        </div>
+        <div class="text-xs text-navy-700/50 mb-2">${esc(summary.count)} response${summary.count === 1 ? '' : 's'}</div>
+        ${recent.map(item).join('')}`
+      : '<div class="text-sm text-navy-700/60">No feedback from your mentees yet.</div>'}
+    </div>`;
 }

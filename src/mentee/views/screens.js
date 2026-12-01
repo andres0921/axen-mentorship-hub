@@ -3,6 +3,7 @@ import { esc, safeUrl } from '../../shared/esc.js';
 import { formatDate, formatDateTime, daysInProgram, weekOf, PRIOR_COMMITMENT_LABELS } from '../../shared/format.js';
 import { closedRequired, stageCount, scoreThreshold } from '../../shared/program.js';
 import { buildTrendChart } from '../../shared/chart.js';
+import { REVIEW_QUESTIONS, canSubmitReview, nextReviewAllowedAt, latestReview } from '../../shared/mentor-reviews.js';
 import { m } from '../data.js';
 
 const INPUT = 'w-full border border-navy-200 rounded-xl px-4 py-3 text-base bg-white';
@@ -38,7 +39,7 @@ function scorePill(label, v) {
   return `<div class="text-center"><div class="text-xs text-navy-700/50 mb-1">${esc(label)}</div>${v ? `<span class="score-pill score-${esc(v)}">${esc(v)}</span>` : '<span class="text-navy-700/40">—</span>'}</div>`;
 }
 
-export function mentorCard(mentor, { compact = false } = {}) {
+export function mentorCard(mentor, { compact = false, feedbackCta = false } = {}) {
   if (!mentor) return `<div class="${CARD} text-sm text-navy-700/60">Your mentor’s details will appear here.</div>`;
   const booking = safeUrl(mentor.booking_url);
   return `
@@ -49,6 +50,7 @@ export function mentorCard(mentor, { compact = false } = {}) {
         ${mentor.email ? `<a href="mailto:${esc(mentor.email)}" class="block text-sm mt-1 underline break-all">${esc(mentor.email)}</a>` : ''}
         ${mentor.phone ? `<a href="tel:${esc(String(mentor.phone).replace(/[^0-9+]/g, ''))}" class="block text-sm mt-1 underline">${esc(mentor.phone)}</a>` : ''}
         ${booking ? `<a href="${esc(booking)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-3 text-sm px-4 py-2 rounded-xl bg-navy-900 text-white">Book time with your mentor</a>` : ''}`}
+      ${feedbackCta && m.reviewsAvailable ? `<a href="#mentor-feedback" class="inline-block ${compact ? 'mt-3' : 'mt-3'} text-sm px-4 py-2 rounded-xl border border-navy-200 bg-white">Leave feedback for your mentor</a>` : ''}
     </div>`;
 }
 
@@ -211,7 +213,7 @@ export function homeScreen({ followUps = '' } = {}) {
         </a>` : ''}
 
       <a href="#help" class="block w-full text-center py-3 rounded-2xl border border-navy-200 bg-white">Ask your mentor for help</a>
-      ${mentorCard(m.mentor, { compact: true })}
+      ${mentorCard(m.mentor, { compact: true, feedbackCta: true })}
     </div>`;
 }
 
@@ -376,6 +378,13 @@ export function feedbackScreen() {
             ? `<div class="text-xs text-emerald-700 mt-3">✓ Acknowledged ${esc(formatDate(f.mentee_acknowledged_at))}</div>`
             : `<button type="button" data-action="ack-feedback" data-id="${esc(f.id)}" class="mt-3 text-sm px-4 py-2 rounded-xl bg-navy-900 text-white">Got it</button>`}
         </div>`).join('') : `<div class="${CARD} text-sm text-navy-700/60">No feedback shared yet.</div>`}
+
+      ${m.reviewsAvailable ? `
+      <div class="pt-2">
+        <h3 class="font-medium mb-2">Feedback for your mentor</h3>
+        ${reviewHistoryList()}
+        <a href="#mentor-feedback" class="block w-full text-center mt-3 py-3 rounded-2xl border border-navy-200 bg-white">Leave feedback for your mentor</a>
+      </div>` : ''}
     </div>`;
 }
 
@@ -434,6 +443,68 @@ export function accountScreen(email) {
       </form>
       <div id="security-panel" class="${CARD}"></div>
       ${mentorCard(m.mentor)}
+      ${m.reviewsAvailable ? `<a href="#mentor-feedback" class="block w-full text-center py-3 rounded-xl border border-navy-200 bg-white">Leave feedback for your mentor</a>` : ''}
       <button type="button" data-action="sign-out" class="w-full py-3 rounded-xl border border-red-200 text-red-700 bg-white">Sign out</button>
+    </div>`;
+}
+
+
+// ---------------------------------------------------------------------------
+function reviewHistoryList() {
+  const rows = m.reviews || [];
+  if (!rows.length) return '<div class="text-sm text-navy-700/60">You haven’t sent feedback yet.</div>';
+  return rows.map(r => `
+    <div class="${CARD} mt-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-xs uppercase tracking-wide text-navy-700/50">${esc(formatDate(r.created_at))}</div>
+        ${r.is_anonymous ? '<span class="text-xs px-2 py-0.5 rounded-full bg-navy-100 text-navy-800">Anonymous</span>' : ''}
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+        ${scorePill('Overall', r.overall_rating)}
+        ${scorePill('Support', r.support_rating)}
+        ${scorePill('Guidance', r.guidance_rating)}
+        ${scorePill('Responsive', r.responsiveness_rating)}
+      </div>
+      ${r.comment ? `<div class="text-sm mt-3 whitespace-pre-wrap">${esc(r.comment)}</div>` : ''}
+    </div>`).join('');
+}
+
+export function mentorFeedbackScreen() {
+  const mentorName = (m.mentor && (m.mentor.full_name || m.mentor.email)) || 'your mentor';
+  if (!m.reviewsAvailable) {
+    return `
+      <div class="space-y-4">
+        <h2 class="font-display text-2xl">Feedback for my mentor</h2>
+        <div class="${CARD} text-sm text-navy-700/60">This isn’t switched on yet. Check back after your mentor turns it on.</div>
+      </div>`;
+  }
+  const locked = !canSubmitReview(m.reviews);
+  const nextAt = nextReviewAllowedAt(latestReview(m.reviews) && latestReview(m.reviews).created_at);
+  const form = locked
+    ? `<div class="${CARD} text-sm text-navy-700/70">You can send more feedback after ${esc(formatDate(nextAt))}.</div>`
+    : `
+      <form id="mentor-review-form" class="${CARD} space-y-4">
+        ${REVIEW_QUESTIONS.map(([name, label]) => `
+          <div>
+            <div class="text-sm mb-2">${esc(label)}${name === 'overall_rating' ? ' <span class="text-navy-700/50">(required)</span>' : ''}</div>
+            ${radio1to5(name)}
+          </div>`).join('')}
+        <label class="block"><span class="block text-sm mb-1">Comment (optional)</span>
+          <textarea name="comment" rows="4" maxlength="5000" class="${INPUT}" placeholder="What should your mentor keep doing, or do differently?"></textarea></label>
+        <label class="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="is_anonymous" value="on" class="mt-1" data-input-action="review-anonymous">
+          <span>Send anonymously</span>
+        </label>
+        <p id="review-anon-note" class="hidden text-xs text-navy-700/60">Your name will be hidden from your mentor. With a small group, they may still be able to guess who wrote it from the wording or the timing.</p>
+        <button type="submit" class="w-full btn-primary py-4 rounded-2xl text-base">Send feedback</button>
+      </form>`;
+  return `
+    <div class="space-y-4">
+      <h2 class="font-display text-2xl">Feedback for my mentor</h2>
+      ${mentorCard(m.mentor, { compact: true })}
+      <p class="text-sm text-navy-700/70">Share how ${esc(mentorName)} is doing as your mentor. You can send new feedback once every 30 days.</p>
+      ${form}
+      <h3 class="font-medium pt-2">Your submissions</h3>
+      ${reviewHistoryList()}
     </div>`;
 }

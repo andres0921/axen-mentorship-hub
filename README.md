@@ -25,11 +25,15 @@ There is no public sign-up. Roles live in `public.profiles.role`
   Self check-ins (mark reviewed) and help requests (respond, resolve, convert to
   escalation) appear on the mentee page.
 - **Admin:** all mentees with their mentor, and pending graduations to approve or
-  decline. Submitting a recommendation no longer auto-graduates.
+  decline, and a "Feedback on mentors" list of mentee reviews (the assigned
+  mentor never sees the author of an anonymous review, even as admin).
+  Submitting a recommendation no longer auto-graduates.
 - **Mentees:** welcome / first-run, home (stage, graduation progress, next
   check-in, current commitment, latest feedback), weekly self check-in (editable
   until reviewed), sessions (kickoff plus shared check-ins and score trend),
-  feedback ("Got it"), get help, account (phone, sign out).
+  feedback ("Got it" plus a form to leave feedback for their mentor: 1–5
+  ratings, optional comment, optional anonymity, once every 30 days), get help,
+  account (phone, sign out). See **`docs/MENTOR_FEEDBACK_PLAN.md`**.
 - **Lead tracker:** mentees track leads (investor / seller / first-time buyer /
   mortgage), log interactions, and set follow-ups. Home shows "Follow-ups due today",
   and a daily Vercel Cron emails a reminder digest. Mentors and the admin get a
