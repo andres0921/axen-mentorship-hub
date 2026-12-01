@@ -3,6 +3,7 @@
 import { esc } from '../../shared/esc.js';
 import { formatDate, daysInProgram } from '../../shared/format.js';
 import { closedRequired } from '../../shared/program.js';
+import { summarizeReviews, displayReview } from '../../shared/mentor-reviews.js';
 import { state, isAdmin, mentorName } from '../state.js';
 import { dom, setHeader, statusClass, detailLine, emptyState } from './common.js';
 
@@ -107,6 +108,55 @@ export function renderAdminGraduations() {
     <div class="space-y-4 max-w-4xl">
       ${pending.length ? pending.map(card).join('') : emptyState({ icon: '🎓', title: 'Nothing waiting for approval', body: 'When a mentor recommends a mentee for graduation, it shows up here for your review.' })}
       ${reviewed.length ? `<h2 class="section-title text-2xl mt-8 mb-2">Recently reviewed</h2>${reviewed.map(card).join('')}` : ''}
+    </div>
+  `;
+}
+
+
+export function renderAdminMentorReviews() {
+  if (!isAdmin()) return notAdmin();
+  setHeader('Feedback on mentors', 'Reviews mentees have left about their mentors');
+  if (state.mentorReviewsAvailable === false) {
+    dom.app.innerHTML = `<div class="card p-8 text-center text-navy-700/60">This isn’t switched on yet. Apply migration 0007 first.</div>`;
+    return;
+  }
+  const rows = [...(state.mentorReviews || [])]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .map(r => displayReview(r, { mentees: state.mentees }));
+  const byMentor = new Map();
+  for (const r of state.mentorReviews || []) {
+    const id = r.mentor_id;
+    if (!byMentor.has(id)) byMentor.set(id, []);
+    byMentor.get(id).push(r);
+  }
+  const strips = [...byMentor.entries()].map(([id, list]) => {
+    const s = summarizeReviews(list);
+    return `<div class="card p-4">
+      <div class="font-medium">${esc(mentorName(id))}</div>
+      <div class="text-sm text-navy-700/60 mt-1">${esc(s.count)} response${s.count === 1 ? '' : 's'} · overall avg ${esc(s.avgOverall ?? '—')}</div>
+    </div>`;
+  }).join('');
+  const list = rows.length ? rows.map(d => `
+    <div class="card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="font-medium min-w-0 break-words">${esc(d.author)}</div>
+        <div class="text-xs text-navy-700/50">${esc(formatDate(d.createdAt))}</div>
+      </div>
+      <div class="text-sm text-navy-700/60">Mentor ${esc(mentorName(d.mentorId))}${d.isAnonymous ? ' · <span class="text-xs px-2 py-0.5 rounded-full bg-navy-100 text-navy-800">Anonymous</span>' : ''}</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm mt-3">
+        <div><span class="text-navy-700/50">Overall</span><div class="font-medium">${esc(d.overallRating)}</div></div>
+        <div><span class="text-navy-700/50">Support</span><div class="font-medium">${esc(d.supportRating)}</div></div>
+        <div><span class="text-navy-700/50">Guidance</span><div class="font-medium">${esc(d.guidanceRating)}</div></div>
+        <div><span class="text-navy-700/50">Responsive</span><div class="font-medium">${esc(d.responsivenessRating)}</div></div>
+      </div>
+      ${d.comment ? `<div class="text-sm mt-3 whitespace-pre-wrap">${esc(d.comment)}</div>` : ''}
+      ${!d.linkable && d.isAnonymous ? '<div class="text-xs text-navy-700/50 mt-2">Author hidden because you are the assigned mentor.</div>' : ''}
+    </div>`).join('') : emptyState({ icon: '✉', title: 'No feedback yet', body: 'When mentees leave feedback for their mentors, it shows up here.' });
+
+  dom.app.innerHTML = `
+    <div class="space-y-4 max-w-4xl">
+      ${strips ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${strips}</div>` : ''}
+      ${list}
     </div>
   `;
 }

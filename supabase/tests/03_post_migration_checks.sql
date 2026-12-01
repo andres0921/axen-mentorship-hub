@@ -59,3 +59,14 @@ select tst.eq('migr: anon has no table privileges in public',
 select tst.eq('migr: anon cannot execute any public RPC except trigger helper',
   (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public' and p.proname <> 'set_updated_at' and has_function_privilege('anon', p.oid, 'execute')), 0::bigint);
+
+select tst.ok('migr: mentor_reviews table exists',
+  exists (select 1 from information_schema.tables where table_schema='public' and table_name='mentor_reviews'));
+select tst.ok('migr: mentor_reviews_visible view exists',
+  exists (select 1 from information_schema.views where table_schema='public' and table_name='mentor_reviews_visible'));
+select tst.ok('migr: mentor_reviews has RLS enabled',
+  exists (select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+          where n.nspname='public' and c.relname='mentor_reviews' and c.relrowsecurity));
+select tst.eq('migr: mentor_reviews has select + insert policies',
+  (select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='mentor_reviews'), 2::bigint);

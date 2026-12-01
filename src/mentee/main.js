@@ -1,6 +1,6 @@
 // AXEN Mentorship Hub — mentee portal entry point (/mentee/).
 // Mobile-first, hash-routed: #home #checkin[/id] #leads[/new|/id[/edit]] #log[/leadId]
-// #sessions #feedback #help #account
+// #sessions #feedback #mentor-feedback #help #account
 import '../styles.css';
 import { supabase } from '../shared/supabase.js';
 import { fetchRole, homePathForRole, signOut } from '../shared/auth.js';
@@ -14,18 +14,19 @@ import * as data from './data.js';
 import { m } from './data.js';
 import {
   welcomeScreen, homeScreen, checkInScreen, readSelfCheckInForm, sessionsScreen,
-  feedbackScreen, helpScreen, accountScreen,
+  feedbackScreen, mentorFeedbackScreen, helpScreen, accountScreen,
 } from './views/screens.js';
 import {
   leadsScreen, leadDetailScreen, leadFormScreen, logInteractionScreen, followUpsCard, leadFilters,
 } from './views/leads.js';
 import { localIsoDate, readLeadFields, readInteractionFields } from '../shared/leads.js';
+import { readMentorReviewForm } from '../shared/mentor-reviews.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['signin', 'not-set-up', 'loading', 'app'];
-const TABS = new Set(['home', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'help', 'account']);
+const TABS = new Set(['home', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'mentor-feedback', 'help', 'account']);
 // Routes that highlight another tab in the bottom bar.
-const TAB_FOR = { log: 'leads' };
+const TAB_FOR = { log: 'leads', 'mentor-feedback': 'feedback' };
 
 // OAuth return error (e.g. Google account not invited): read before
 // supabase-js handles the URL, then tidy the address bar.
@@ -88,6 +89,7 @@ function render() {
     else if (tab === 'log') html = logInteractionScreen(route.id, today);
     else if (tab === 'sessions') html = sessionsScreen();
     else if (tab === 'feedback') html = feedbackScreen();
+    else if (tab === 'mentor-feedback') html = mentorFeedbackScreen();
     else if (tab === 'help') html = helpScreen();
     else if (tab === 'account') html = accountScreen(currentUser && currentUser.email);
     else html = homeScreen({ followUps: followUpsCard(today) });
@@ -236,6 +238,10 @@ registerActions({
     const note = $('help-personal-note');
     if (note) note.classList.toggle('hidden', el.value !== 'personal');
   },
+  'review-anonymous': (el) => {
+    const note = $('review-anon-note');
+    if (note) note.classList.toggle('hidden', !el.checked);
+  },
 });
 installDelegation(document);
 
@@ -284,6 +290,13 @@ async function onSubmit(form) {
     await data.loadLeads();
     setFlash(fields.follow_up_on ? 'Logged. Follow-up scheduled.' : 'Logged.');
     go('#leads/' + fields.lead_id);
+  } else if (form.id === 'mentor-review-form') {
+    const fd = new FormData(form);
+    const fields = readMentorReviewForm((k) => fd.get(k));
+    await data.submitMentorReview(fields);
+    await data.loadMentorReviews();
+    setFlash('Thanks — your feedback was sent.');
+    go('#mentor-feedback');
   } else if (form.id === 'phone-form') {
     await data.updateMyPhone((new FormData(form).get('phone') || '').toString().trim());
     await data.loadMenteeRow();

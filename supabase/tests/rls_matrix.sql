@@ -329,7 +329,7 @@ select set_config('request.jwt.claims', :'j_p', true);
 select tst.eq('19 P: 0 rows in ' || t, tst.cnt('select 1 from public.' || t), 0::bigint)
 from unnest(array['mentees','check_ins','escalations','graduation_recommendations','mentor_feedback','kickoff_sessions',
                   'mentee_private_notes','check_in_private','mentor_feedback_private','invitations','self_check_ins',
-                  'help_requests','program_settings','leads','lead_interactions']) t;
+                  'help_requests','program_settings','leads','lead_interactions','mentor_reviews','mentor_reviews_visible']) t;
 select tst.eq('19 P: lead_reminders -> 42501', tst.err('select 1 from public.lead_reminders'), '42501');
 select tst.eq('19 P: insert lead -> 42501',
   tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
@@ -358,7 +358,8 @@ select set_config('request.jwt.claims', :'j_anon', true);
 select tst.eq('20 anon: permission denied on ' || t, tst.err('select 1 from public.' || t), '42501')
 from unnest(array['mentees','check_ins','escalations','graduation_recommendations','mentor_feedback','kickoff_sessions',
                   'mentee_private_notes','check_in_private','mentor_feedback_private','invitations','self_check_ins',
-                  'help_requests','program_settings','profiles','leads','lead_interactions','lead_reminders']) t;
+                  'help_requests','program_settings','profiles','leads','lead_interactions','lead_reminders',
+                  'mentor_reviews','mentor_reviews_visible']) t;
 select tst.eq('20 anon: RPC ' || f || ' -> 42501', tst.err('select public.' || f), '42501')
 from unnest(array['get_my_graduation_progress()', 'accept_invitation()', 'get_my_mentor()',
                   $$auth_user_id_by_email('m1@example.com')$$, $$update_my_phone('1')$$]) f;
@@ -492,13 +493,16 @@ set local role authenticated;
 select set_config('request.jwt.claims', :'j_a', true);
 select tst.eq('21 A revoked: 0 rows in ' || t, tst.cnt('select 1 from public.' || t), 0::bigint)
 from unnest(array['mentees','check_ins','mentor_feedback','kickoff_sessions','self_check_ins','help_requests',
-                  'program_settings','check_in_private','escalations','leads','lead_interactions']) t;
+                  'program_settings','check_in_private','escalations','leads','lead_interactions',
+                  'mentor_reviews','mentor_reviews_visible']) t;
 select tst.eq('21 A revoked: update_my_phone -> 42501', tst.err($$select public.update_my_phone('1')$$), '42501');
 select tst.eq('21 A revoked: progress -> null', public.get_my_graduation_progress(), null::jsonb);
 select tst.eq('21 A revoked: insert lead -> 42501',
   tst.err(format('insert into public.leads (mentee_id, name, lead_type) values (%L, %L, %L)', :'ma', 'x', 'seller')), '42501');
 select tst.eq('21 A revoked: insert self check-in -> 42501',
   tst.err(format('insert into public.self_check_ins (mentee_id, week_of) values (%L, %L)', :'ma', '2026-04-06')), '42501');
+select tst.eq('21 A revoked: insert mentor_review -> P0001',
+  tst.err(format('insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating) values (%L, 5, 5, 5, 5)', :'ma')), 'P0001');
 rollback;
 
 -- B unaffected by A's revocation
@@ -532,3 +536,147 @@ select tst.eq('23 ADM: insert own mentee returning id -> OK',
 select tst.eq('23 ADM: insert mentee owned by M1 returning id -> 42501',
   tst.err(format('insert into public.mentees (user_id, full_name) values (%L, %L) returning id', :'m1', 'For M1')), '42501');
 rollback;
+
+
+-- ===========================================================================
+-- Case 24: mentor_reviews (0007). Run after Case 21, so A is revoked.
+-- B and C are still linked; fixtures left them as portal_access 'invited'
+-- (only A called accept_invitation), so activate them first.
+-- Case 22 reassigned C from M2 to M1, so C's reviews are stamped with
+-- mentor_id = M1.
+-- ===========================================================================
+update public.mentees
+   set portal_access = 'active'
+ where id in (:'mb', :'mc') and portal_access = 'invited';
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_b', true);
+insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous)
+values (:'mb', 5, 4, 5, 4, 'Named from B', false)
+returning id;
+select tst.eq('24 B: sees own review after INSERT RETURNING', tst.cnt('select 1 from public.mentor_reviews'), 1::bigint);
+select tst.ok('24 B: own mentee_id is visible',
+  exists (select 1 from public.mentor_reviews where mentee_id = :'mb' and comment = 'Named from B'));
+select tst.eq('24 B: second insert inside 30 days -> P0001',
+  tst.err(format('insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, is_anonymous) values (%L, 1, 1, 1, 1, true)', :'mb')), 'P0001');
+select tst.eq('24 B: cannot insert for C -> 42501',
+  tst.err(format('insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating) values (%L, 3, 3, 3, 3)', :'mc')), '42501');
+select tst.eq('24 B: cannot spoof mentor_id column -> 42501',
+  tst.err(format('insert into public.mentor_reviews (mentee_id, mentor_id, overall_rating, support_rating, guidance_rating, responsiveness_rating) values (%L, %L, 3, 3, 3, 3)', :'mb', :'m2')), '42501');
+select tst.eq('24 B: update denied -> 42501',
+  tst.err($$update public.mentor_reviews set comment = 'x'$$), '42501');
+select tst.eq('24 B: delete denied -> 42501',
+  tst.err('delete from public.mentor_reviews'), '42501');
+commit;
+
+-- Backdate B's named review so a second (anonymous) insert is allowed.
+update public.mentor_reviews
+   set created_at = now() - interval '31 days'
+ where mentee_id = :'mb';
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_b', true);
+insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous)
+values (:'mb', 2, 2, 3, 2, 'Anon from B', true);
+select tst.eq('24 B: two own rows (named + anonymous)', tst.cnt('select 1 from public.mentor_reviews'), 2::bigint);
+select tst.eq('24 B: cannot see C', tst.cnt(format('select 1 from public.mentor_reviews where mentee_id = %L', :'mc')), 0::bigint);
+-- mentees cannot use the staff view to peek at others
+select tst.eq('24 B: staff view returns 0 for a mentee', tst.cnt('select 1 from public.mentor_reviews_visible'), 0::bigint);
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_c', true);
+insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous)
+values (:'mc', 4, 4, 4, 5, 'Anon from C', true);
+select tst.eq('24 C: one own anonymous row', tst.cnt('select 1 from public.mentor_reviews'), 1::bigint);
+select tst.ok('24 C: can see own mentee_id',
+  exists (select 1 from public.mentor_reviews where mentee_id = :'mc'));
+commit;
+
+-- M1: no access to the base table; view hides mentee_id on anonymous rows
+-- for mentees they currently own (B and, after Case 22, C).
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_m1', true);
+select tst.eq('24 M1: base table hidden (0 rows)', tst.cnt('select 1 from public.mentor_reviews'), 0::bigint);
+select tst.eq('24 M1: view shows own mentees (B x2 + C)', tst.cnt('select 1 from public.mentor_reviews_visible'), 3::bigint);
+select tst.eq('24 M1: named row keeps mentee_id',
+  (select mentee_id::text from public.mentor_reviews_visible where comment = 'Named from B'), :'mb');
+select tst.ok('24 M1: B anonymous row has null mentee_id',
+  exists (select 1 from public.mentor_reviews_visible where comment = 'Anon from B' and mentee_id is null and is_anonymous));
+select tst.ok('24 M1: C anonymous row has null mentee_id (C was reassigned to M1)',
+  exists (select 1 from public.mentor_reviews_visible where comment = 'Anon from C' and mentee_id is null and is_anonymous));
+rollback;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_m2', true);
+select tst.eq('24 M2: view is empty (C was reassigned to M1 before the review)', tst.cnt('select 1 from public.mentor_reviews_visible'), 0::bigint);
+select tst.eq('24 M2: cannot see B',
+  tst.cnt($$select 1 from public.mentor_reviews_visible where comment in ('Named from B', 'Anon from B')$$), 0::bigint);
+rollback;
+
+-- Admin who is not the assigned mentor can see authors, including anonymous.
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_adm', true);
+select tst.eq('24 ADM: view shows all 3 reviews', tst.cnt('select 1 from public.mentor_reviews_visible'), 3::bigint);
+select tst.ok('24 ADM: sees mentee_id on B anonymous (not assigned mentor)',
+  exists (select 1 from public.mentor_reviews_visible where comment = 'Anon from B' and mentee_id = :'mb'));
+select tst.ok('24 ADM: sees mentee_id on C anonymous',
+  exists (select 1 from public.mentor_reviews_visible where comment = 'Anon from C' and mentee_id = :'mc'));
+select tst.eq('24 ADM: base table still hidden', tst.cnt('select 1 from public.mentor_reviews'), 0::bigint);
+rollback;
+
+-- Admin who IS the assigned mentor: mentee_id stays null on their anonymous rows.
+-- Rolled back so we don't leave a stray mentee.
+begin;
+set local role service_role;
+select set_config('request.jwt.claims', :'j_svc', true);
+insert into public.mentees (id, user_id, full_name, status, portal_access, mentee_user_id)
+values ('ad000000-0000-0000-0000-000000000001', :'adm', 'Admin Mentee', 'active', 'active', :'up');
+update public.profiles set role = 'mentee' where id = :'up';
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_p', true);
+insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous)
+values ('ad000000-0000-0000-0000-000000000001', 3, 3, 3, 3, 'Anon for admin-mentor', true);
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_adm', true);
+select tst.ok('24 ADM-as-mentor: own anonymous mentee_id is null',
+  exists (select 1 from public.mentor_reviews_visible
+          where comment = 'Anon for admin-mentor' and is_anonymous and mentee_id is null));
+select tst.ok('24 ADM-as-mentor: still sees other mentors'' anonymous authors',
+  exists (select 1 from public.mentor_reviews_visible where comment = 'Anon from B' and mentee_id = :'mb'));
+rollback;
+
+-- Inactive (paused, portal still active) is blocked server-side. Rolled back.
+-- Backdate B's rows first so a failure is eligibility, not the 30-day cadence.
+update public.mentor_reviews
+   set created_at = now() - interval '31 days'
+ where mentee_id = :'mb';
+
+begin;
+set local role service_role;
+select set_config('request.jwt.claims', :'j_svc', true);
+update public.mentees set status = 'paused' where id = :'mb';
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', :'j_b', true);
+-- B already reviewed 31+ days ago, so cadence would allow it; status blocks it.
+select tst.eq('24 B paused: insert -> P0001',
+  tst.err(format('insert into public.mentor_reviews (mentee_id, overall_rating, support_rating, guidance_rating, responsiveness_rating) values (%L, 5, 5, 5, 5)', :'mb')), 'P0001');
+rollback;
+
+-- Restore B so the database isn't left paused if someone inspects it after the run.
+update public.mentees set status = 'active' where id = :'mb';

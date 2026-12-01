@@ -15,6 +15,11 @@ export async function loadFromSupabase() {
   // (query builders are lazy thenables; Promise.resolve starts it now)
   const leadsPromise = Promise.resolve(supabase.from('leads')
     .select('id, mentee_id, name, lead_type, status, last_contacted_at, next_follow_up_on, updated_at'));
+  // Staff read the view, never mentor_reviews, so mentee_id stays hidden on
+  // anonymous rows when the viewer is the assigned mentor (migration 0007).
+  const reviewsPromise = Promise.resolve(supabase.from('mentor_reviews_visible')
+    .select('id, mentee_id, mentor_id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous, created_at')
+    .order('created_at', { ascending: false }));
   const [menteesRes, checkInsRes, escalationsRes, graduationsRes, feedbackRes, kickoffsRes,
     notesRes, ciPrivRes, fbPrivRes, selfRes, helpRes, invRes, profilesRes] = await Promise.all([
     supabase.from('mentees').select('*').order('created_at', { ascending: false }),
@@ -34,6 +39,8 @@ export async function loadFromSupabase() {
   ]);
   const leadsRes = await leadsPromise;
   if (leadsRes.error && !isMissingTable(leadsRes.error)) throwIfError(leadsRes.error, 'Could not load leads');
+  const reviewsRes = await reviewsPromise;
+  if (reviewsRes.error && !isMissingTable(reviewsRes.error)) throwIfError(reviewsRes.error, 'Could not load mentee feedback');
   throwIfError(menteesRes.error, 'Could not load mentees');
   throwIfError(checkInsRes.error, 'Could not load check-ins');
   throwIfError(escalationsRes.error, 'Could not load escalations');
@@ -109,6 +116,13 @@ export async function loadFromSupabase() {
   state.helpRequests = helpRes.data || [];
   state.invitations = invRes.data || [];
   state.leads = leadsRes.error ? [] : (leadsRes.data || []);
+  if (reviewsRes.error) {
+    state.mentorReviewsAvailable = false;
+    state.mentorReviews = [];
+  } else {
+    state.mentorReviewsAvailable = true;
+    state.mentorReviews = reviewsRes.data || [];
+  }
   state.profiles = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
   render();
 }

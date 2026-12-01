@@ -16,7 +16,7 @@ import {
   renderCheckInForm, renderEscalationForm, renderGraduationForm, renderFeedbackForm, renderKickoffForm,
   openAddMenteeModal, openEditMenteeModal, openProfileModal, updateSelfCheckInHint, prefillFromSelfCheckIn,
 } from './views/forms.js';
-import { renderAdminMentees, renderAdminGraduations } from './views/admin.js';
+import { renderAdminMentees, renderAdminGraduations, renderAdminMentorReviews } from './views/admin.js';
 
 // Read an OAuth return error (e.g. Google account not invited) before
 // supabase-js handles the URL, then tidy the address bar.
@@ -265,7 +265,7 @@ function setActiveNav(view) {
   body.dataset.view = view;
 }
 
-const ADMIN_VIEWS = new Set(['admin-mentees', 'admin-graduations']);
+const ADMIN_VIEWS = new Set(['admin-mentees', 'admin-graduations', 'admin-mentor-reviews']);
 
 function renderApp() {
   let view = state.currentView || 'dashboard';
@@ -295,6 +295,7 @@ function renderApp() {
   else if (view === 'commitments') renderCommitments();
   else if (view === 'admin-mentees') renderAdminMentees();
   else if (view === 'admin-graduations') renderAdminGraduations();
+  else if (view === 'admin-mentor-reviews') renderAdminMentorReviews();
   updateAdminNav();
 }
 setRenderer(renderApp);

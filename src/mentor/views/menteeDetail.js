@@ -3,6 +3,7 @@ import { formatDate, formatDateTime, daysInProgram, PRIOR_COMMITMENT_LABELS } fr
 import { computeGraduationProgress } from '../../shared/program.js';
 import { buildTrendChart } from '../../shared/chart.js';
 import { LEAD_TYPES, LEAD_STATUSES, leadTypeLabel, leadStatusLabel, localIsoDate, summarizeLeads } from '../../shared/leads.js';
+import { displayReview } from '../../shared/mentor-reviews.js';
 import { state, isAdmin, isMyMentee, mentorName } from '../state.js';
 import { dom, setHeader, statusClass, detailLine, sharedBadge, MENTOR_ONLY_BADGE } from './common.js';
 import { renderDashboard } from './dashboard.js';
@@ -199,6 +200,32 @@ function renderHelpRequests(menteeId, canManage, canEscalate) {
   }).join('');
 }
 
+
+// Named reviews only. Anonymous rows never have mentee_id for the assigned
+// mentor, so they cannot appear on a mentee page (that would identify the author).
+function renderReviewsFromMentee(menteeId) {
+  const rows = (state.mentorReviews || [])
+    .filter(r => r.mentee_id && r.mentee_id === menteeId)
+    .map(r => displayReview(r, { mentees: state.mentees }));
+  if (!rows.length) {
+    return `<div class="card p-6 text-sm text-navy-700/50">No feedback from this mentee yet.</div>`;
+  }
+  return rows.map(d => `
+    <div class="card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="font-medium">${esc(formatDate(d.createdAt))}</div>
+        ${d.isAnonymous ? '<span class="text-xs px-2 py-0.5 rounded-full bg-navy-100">Marked anonymous</span>' : ''}
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+        <div><span class="text-navy-700/50">Overall</span><div class="font-medium">${esc(d.overallRating)}</div></div>
+        <div><span class="text-navy-700/50">Support</span><div class="font-medium">${esc(d.supportRating)}</div></div>
+        <div><span class="text-navy-700/50">Guidance</span><div class="font-medium">${esc(d.guidanceRating)}</div></div>
+        <div><span class="text-navy-700/50">Responsive</span><div class="font-medium">${esc(d.responsivenessRating)}</div></div>
+      </div>
+      ${d.comment ? `<div class="text-sm mt-3 whitespace-pre-wrap">${esc(d.comment)}</div>` : ''}
+    </div>`).join('');
+}
+
 function renderFeedbackList(menteeId) {
   const rows = state.feedback.filter(f => f.mentee_id === menteeId)
     .sort((a, b) => new Date(b.date || b.created_at) - new Date(a.date || a.created_at));
@@ -373,6 +400,10 @@ export function renderMenteeDetail(id) {
   }
 
   html += `</div></div>
+        <div>
+          <h3 class="section-title text-xl mb-4">Feedback from this mentee</h3>
+          <div class="space-y-4">${renderReviewsFromMentee(m.id)}</div>
+        </div>
         <div>
           <h3 class="section-title text-xl mb-4">Mentor Feedback</h3>
           <div class="space-y-4">${renderFeedbackList(m.id)}</div>

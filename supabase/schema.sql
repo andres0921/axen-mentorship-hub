@@ -288,3 +288,13 @@ revoke all on
   public.mentor_feedback,
   public.kickoff_sessions
 from anon;
+
+-- ---------------------------------------------------------------------------
+-- Later objects live in supabase/migrations/ and are applied in order on top
+-- of this baseline. Do not recreate them here (this file is the original
+-- schema already applied to production).
+--   0004  mentee portal (self_check_ins, help_requests, invitations, …)
+--   0005  leads, lead_interactions, lead_reminders
+--   0006  mentees_select INSERT … RETURNING fix
+--   0007  mentor_reviews + mentor_reviews_visible (mentee → mentor feedback)
+-- ---------------------------------------------------------------------------

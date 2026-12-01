@@ -18,6 +18,8 @@ export const m = {
   leads: [],
   interactions: [],
   leadsAvailable: true,
+  reviews: [],
+  reviewsAvailable: true,
 };
 
 const CHECK_IN_COLUMNS = [
@@ -67,6 +69,7 @@ export async function loadAll() {
   m.mentor = Array.isArray(mentorRes.data) ? (mentorRes.data[0] || null) : (mentorRes.data || null);
   m.progress = progRes.data || null;
   await loadLeads();
+  await loadMentorReviews();
 }
 
 // ---------------------------------------------------------------------------
@@ -159,4 +162,38 @@ export async function cancelHelpRequest(id) {
 export async function acknowledgeFeedback(id) {
   const { error } = await supabase.rpc('acknowledge_feedback', { p_feedback_id: id });
   throwIfError(error, 'Could not acknowledge');
+}
+
+
+// ---------------------------------------------------------------------------
+// Mentor reviews (migration 0007). If the table is missing the form shows
+// "isn't switched on yet" instead of breaking the portal.
+// ---------------------------------------------------------------------------
+const REVIEW_COLUMNS = 'id, overall_rating, support_rating, guidance_rating, responsiveness_rating, comment, is_anonymous, created_at';
+
+export async function loadMentorReviews() {
+  const res = await supabase.from('mentor_reviews')
+    .select(REVIEW_COLUMNS)
+    .order('created_at', { ascending: false });
+  if (isMissingTable(res.error)) {
+    m.reviewsAvailable = false;
+    m.reviews = [];
+    return;
+  }
+  throwIfError(res.error, 'Could not load your mentor feedback');
+  m.reviewsAvailable = true;
+  m.reviews = res.data || [];
+}
+
+export async function submitMentorReview(fields) {
+  // No .select(): INSERT without RETURNING, so we never depend on the SELECT
+  // policy applying to a brand-new row (see migration 0006).
+  const { error } = await supabase.from('mentor_reviews').insert({
+    ...fields,
+    mentee_id: m.mentee.id,
+  });
+  if (error && (error.code === 'P0001' || /only active mentees|send more feedback after/i.test(error.message || ''))) {
+    throw new Error(error.message);
+  }
+  throwIfError(error, 'Could not send your feedback');
 }
