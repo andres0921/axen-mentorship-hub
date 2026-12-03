@@ -2,6 +2,7 @@
 // Mobile-first, hash-routed: #home #checkin[/id] #leads[/new|/id[/edit]] #log[/leadId]
 // #sessions #feedback #mentor-feedback #help #account
 import '../styles.css';
+import './portal.css';
 import { supabase } from '../shared/supabase.js';
 import { fetchRole, homePathForRole, signOut } from '../shared/auth.js';
 import { readAuthRedirectError, clearAuthRedirectParams, redirectErrorMessage } from '../shared/auth-methods.js';
@@ -21,12 +22,15 @@ import {
 } from './views/leads.js';
 import { localIsoDate, readLeadFields, readInteractionFields } from '../shared/leads.js';
 import { readMentorReviewForm } from '../shared/mentor-reviews.js';
+import { icon, initials } from './views/ui.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['signin', 'not-set-up', 'loading', 'app'];
 const TABS = new Set(['home', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'mentor-feedback', 'help', 'account']);
 // Routes that highlight another tab in the bottom bar.
 const TAB_FOR = { log: 'leads', 'mentor-feedback': 'feedback' };
+// Sections reached through the "More" tab on phones.
+const MORE_TABS = new Set(['feedback', 'mentor-feedback', 'help', 'account']);
 
 // OAuth return error (e.g. Google account not invited): read before
 // supabase-js handles the URL, then tidy the address bar.
@@ -39,9 +43,78 @@ let flash = null; // { text, kind } shown once at the top of the next render
 
 function showSection(id) {
   SECTIONS.forEach(s => $(s).classList.toggle('hidden', s !== id));
-  $('tabbar').classList.toggle('hidden', id !== 'app' || !m.mentee || m.mentee.portal_access !== 'active');
+  const active = id === 'app' && m.mentee && m.mentee.portal_access === 'active';
+  $('tabbar').classList.toggle('hidden', !active);
+  document.body.classList.toggle('mp-nav-visible', !!active);
   document.body.classList.toggle('auth-open', id === 'signin');
+  if (!active) closeMoreSheet();
   if (id !== 'signin') signin.stop();
+}
+
+// ---------------------------------------------------------------------------
+// "More" bottom sheet (phones / tablets)
+// ---------------------------------------------------------------------------
+let moreReturnFocus = null;
+
+function openMoreSheet() {
+  const sheet = $('more-sheet');
+  if (!sheet || !sheet.classList.contains('hidden')) return;
+  moreReturnFocus = document.activeElement;
+  sheet.classList.remove('hidden', 'is-closing');
+  $('tab-more').setAttribute('aria-expanded', 'true');
+  document.body.classList.add('mp-sheet-open');
+  const first = sheet.querySelector('.mp-sheet-link');
+  if (first) first.focus({ preventScroll: true });
+}
+
+function closeMoreSheet({ restoreFocus = false } = {}) {
+  const sheet = $('more-sheet');
+  if (!sheet || sheet.classList.contains('hidden')) return;
+  sheet.classList.add('hidden');
+  sheet.classList.remove('is-closing');
+  const more = $('tab-more');
+  if (more) more.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('mp-sheet-open');
+  if (restoreFocus && moreReturnFocus && moreReturnFocus.focus) moreReturnFocus.focus({ preventScroll: true });
+  moreReturnFocus = null;
+}
+
+document.addEventListener('keydown', (e) => {
+  const sheet = $('more-sheet');
+  if (!sheet || sheet.classList.contains('hidden')) return;
+  if (e.key === 'Escape') { closeMoreSheet({ restoreFocus: true }); return; }
+  if (e.key === 'Tab') {
+    const items = [...sheet.querySelectorAll('a[href], button:not([disabled])')];
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+// Sidebar: small "Your mentor" card at the bottom (desktop only).
+function renderSidebarMentor() {
+  const slot = $('sidebar-mentor');
+  if (!slot) return;
+  const mentor = m.mentor;
+  if (!m.mentee || m.mentee.portal_access !== 'active' || !mentor) { slot.innerHTML = ''; return; }
+  const name = mentor.full_name || mentor.email || 'Your mentor';
+  slot.innerHTML = `
+    <div class="mp-side-mentor-label">Your mentor</div>
+    <div class="mp-side-mentor-row">
+      <span class="mp-avatar" aria-hidden="true">${esc(initials(name))}</span>
+      <div class="min-w-0">
+        <div class="mp-side-mentor-name">${esc(name)}</div>
+        ${mentor.email ? `<a href="mailto:${esc(mentor.email)}" class="mp-side-mentor-mail">${esc(mentor.email)}</a>` : ''}
+      </div>
+    </div>
+    <a href="#help" class="mp-side-mentor-cta">${icon('help')}<span>Ask for help</span></a>`;
+}
+
+function renderTopbarInitials() {
+  const el = $('topbar-initials');
+  if (el) el.textContent = m.mentee ? initials(m.mentee.full_name) : '•';
 }
 
 const signin = createSignIn({
@@ -103,11 +176,18 @@ function render() {
   if (security) mountSecurityPanel(security, { totp: false });
   app.classList.add('view-enter');
   setTimeout(() => app.classList.remove('view-enter'), 250);
-  document.querySelectorAll('.tab-btn').forEach(a => {
-    const active = a.dataset.tab === (TAB_FOR[tab] || tab);
+  const activeTab = TAB_FOR[tab] || tab;
+  document.querySelectorAll('[data-tab]').forEach(a => {
+    const t = a.dataset.tab;
+    const active = t === activeTab || (t === 'more' && MORE_TABS.has(activeTab));
     a.classList.toggle('active', active);
-    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.tagName === 'A') {
+      if (active && t === activeTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
   });
+  renderSidebarMentor();
+  renderTopbarInitials();
+  closeMoreSheet();
   showSection('app');
 }
 
@@ -118,6 +198,14 @@ function go(hash) {
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+// Tapping the tab for the page you're already on: close the sheet / scroll to top.
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('#tabbar a[href], #more-sheet a[href], #portal-sidebar a[href]');
+  if (!link) return;
+  closeMoreSheet();
+  if (link.getAttribute('href') === window.location.hash) window.scrollTo({ top: 0, behavior: 'smooth' });
+});
 
 async function refresh() {
   await data.loadMenteeRow();
@@ -196,6 +284,8 @@ async function withButton(el, fn) {
 }
 
 registerActions({
+  'more-open': () => openMoreSheet(),
+  'more-close': () => closeMoreSheet({ restoreFocus: true }),
   'sign-out': (el) => withButton(el, async () => {
     await signOut();
     showSignIn();
