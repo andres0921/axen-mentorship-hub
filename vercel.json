@@ -6,7 +6,8 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "crons": [
-    { "path": "/api/cron/lead-reminders", "schedule": "0 14 * * *" }
+    { "path": "/api/cron/lead-reminders", "schedule": "0 14 * * *" },
+    { "path": "/api/hooks/activity-notifications?min_age_seconds=300", "schedule": "30 14 * * *" }
   ],
   "rewrites": [
     { "source": "/mentee", "destination": "/mentee/index.html" },
