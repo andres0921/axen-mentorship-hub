@@ -94,6 +94,12 @@ function is altered.
 - `?dry_run=1`: lists the emails that would go out (recipients masked). Claims,
   writes and sends nothing.
 
+The hook is inert until go-live: if `ACTIVITY_WEBHOOK_SECRET` is unset it
+returns `200` with `configured: false` and does nothing (a valid `CRON_SECRET`
+alone is not enough). If migration 0008 hasn't been applied, a call that would
+otherwise claim events returns `200` with `installed: false` and sends nothing,
+so the daily cron stays green.
+
 ## Go-live steps (for Andres)
 
 1. Review and merge the PR. Vercel deploys `main`. Until step 3 runs, the hook

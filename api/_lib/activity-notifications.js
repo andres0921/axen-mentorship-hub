@@ -78,10 +78,14 @@ export function readActivityConfig(env, { dryRun = false } = {}) {
 
 // Accepts the database dispatcher's secret or the Vercel cron secret.
 export function authorizeActivity(authorization, env) {
+  // The hook is inert until ACTIVITY_WEBHOOK_SECRET is set (go-live step).
+  // CRON_SECRET alone is not enough: that secret is already on production for
+  // the lead-reminder cron, and the safety-net cron would otherwise start work
+  // (and 502 if 0008 isn't applied) as soon as this route deploys.
   const hook = String(env.ACTIVITY_WEBHOOK_SECRET || '').trim();
   const cron = String(env.CRON_SECRET || '').trim();
-  if (!hook && !cron) return 'unconfigured';
-  if (hook && isAuthorized(authorization, hook)) return 'ok';
+  if (!hook) return 'unconfigured';
+  if (isAuthorized(authorization, hook)) return 'ok';
   if (cron && isAuthorized(authorization, cron)) return 'ok';
   return 'unauthorized';
 }
@@ -273,13 +277,28 @@ export function recipientsFor(group, recipientRow, adminEmail) {
 // Supabase REST + Resend
 // ---------------------------------------------------------------------------
 class UpstreamError extends Error {}
+class NotInstalledError extends UpstreamError {}
+
+function isNotInstalled(status, bodyText) {
+  if (status === 404) return true;
+  try {
+    const code = JSON.parse(bodyText || '{}').code;
+    return ['PGRST202', 'PGRST205', '42P01'].includes(code);
+  } catch {
+    return false;
+  }
+}
 
 async function call(fetchFn, cfg, path, init = {}) {
   const res = await fetchFn(`${cfg.supabaseUrl}/rest/v1/${path}`, {
     ...init,
     headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, 'Content-Type': 'application/json', ...(init.headers || {}) },
   });
-  if (!res.ok) throw new UpstreamError(`Supabase request failed (${res.status}) on ${path.split('?')[0]}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    if (isNotInstalled(res.status, text)) throw new NotInstalledError();
+    throw new UpstreamError(`Supabase request failed (${res.status}) on ${path.split('?')[0]}`);
+  }
   const body = res.status === 204 ? null : await res.text();
   return body ? JSON.parse(body) : [];
 }
@@ -334,7 +353,8 @@ export async function handleActivityRequest({
 
   const auth = authorizeActivity(authorization, env);
   if (auth === 'unconfigured') {
-    return json(503, { ok: false, error: 'Activity notifications are not configured: set ACTIVITY_WEBHOOK_SECRET (or CRON_SECRET).' });
+    log('activity-notifications: ACTIVITY_WEBHOOK_SECRET is not set; nothing was sent');
+    return json(200, { ok: true, configured: false, events: 0, emails: 0 });
   }
   if (auth !== 'ok') return json(401, { ok: false, error: 'Unauthorized' });
 
@@ -423,6 +443,10 @@ export async function handleActivityRequest({
       emails, skipped: skipped.length, retry: retried, failed, failures,
     });
   } catch (err) {
+    if (err instanceof NotInstalledError) {
+      log('activity-notifications: outbox is not installed; nothing was sent');
+      return json(200, { ok: true, dry_run: dryRun, installed: false, events: 0, emails: 0 });
+    }
     const message = err instanceof UpstreamError ? err.message : 'Unexpected error';
     log(`activity-notifications: ${message}`);
     return json(502, { ok: false, error: message });

@@ -69,14 +69,18 @@ describe('auth', () => {
     expect(authorizeActivity('Bearer nope', ENV)).toBe('unauthorized');
     expect(authorizeActivity(undefined, ENV)).toBe('unauthorized');
     expect(authorizeActivity(`Bearer ${HOOK}`, {})).toBe('unconfigured');
+    expect(authorizeActivity(`Bearer ${CRON}`, { CRON_SECRET: CRON })).toBe('unconfigured');
   });
 
-  it('401 / 503 / 405 without touching Supabase', async () => {
+  it('401 / 405 without touching Supabase; unset hook secret is a 200 no-op', async () => {
     const b = fakeBackend();
     expect((await run(b, { authorization: 'Bearer wrong' })).status).toBe(401);
-    expect((await run(b, { env: { ...ENV, ACTIVITY_WEBHOOK_SECRET: '', CRON_SECRET: '' } })).status).toBe(503);
     expect((await run(b, { method: 'DELETE' })).status).toBe(405);
+    const unset = await run(b, { env: { ...ENV, ACTIVITY_WEBHOOK_SECRET: '', CRON_SECRET: CRON }, authorization: `Bearer ${CRON}` });
+    expect(unset.status).toBe(200);
+    expect(unset.body).toEqual({ ok: true, configured: false, events: 0, emails: 0 });
     expect(b.calls.length).toBe(0);
+    expect(b.sent().length).toBe(0);
   });
 
   it('503 names missing env vars and never echoes values', async () => {
@@ -224,6 +228,18 @@ describe('handleActivityRequest', () => {
     const r = await run(b);
     expect(r.body).toMatchObject({ ok: true, events: 0 });
     expect(b.sent().length).toBe(0);
+  });
+
+  it('missing activity_events table or RPCs is a 200 no-op (cron stays green pre-migration)', async () => {
+    const sent = [];
+    const fetch = vi.fn(async (url) => {
+      if (url === RESEND_URL) sent.push(url);
+      return { ok: false, status: 404, text: async () => JSON.stringify({ code: 'PGRST202', message: 'Could not find the function' }) };
+    });
+    const r = await run({ fetch }, { fetch });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, installed: false, events: 0, emails: 0 });
+    expect(sent).toEqual([]);
   });
 });
 
