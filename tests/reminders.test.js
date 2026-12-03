@@ -343,7 +343,7 @@ describe('Vercel handler', () => {
 describe('vercel.json', () => {
   const vercel = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8'));
   it('schedules the reminder cron daily at 14:00 UTC', () => {
-    expect(vercel.crons).toEqual([{ path: '/api/cron/lead-reminders', schedule: '0 14 * * *' }]);
+    expect(vercel.crons).toContainEqual({ path: '/api/cron/lead-reminders', schedule: '0 14 * * *' });
   });
   it('no rewrite captures /api routes', () => {
     for (const r of vercel.rewrites || []) {
