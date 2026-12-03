@@ -3,11 +3,12 @@
 // "auth-" on /, "signin-" on /mentee/). Steps are siblings marked with
 // data-auth-step="loading|email|code|mfa|pending"; exactly one is visible.
 //
-// Primary path: email -> "Email me a sign-in code" -> type the 6-digit code.
+// Primary path: email -> "Email me a sign-in code" -> type the 8-digit code.
 // Secondary (equal-weight buttons, each shown only when usable): passkey /
 // Face ID, Continue with Google, Use a password (mentor app only).
 import {
-  OTP_LENGTH, RESEND_COOLDOWN_SECONDS, normalizeEmail, cleanCode, isPlausibleEmail,
+  TOTP_LENGTH, EMAIL_OTP_MAX_LENGTH, isEmailOtpCode,
+  RESEND_COOLDOWN_SECONDS, normalizeEmail, cleanCode, isPlausibleEmail,
   sendEmailOtp, verifyEmailOtp, signInWithPassword, signInWithGoogle,
   fetchAuthSettings, isGoogleEnabled,
   passkeysSupported, passkeysKnownOff, conditionalMediationAvailable, signInWithPasskeySafe,
@@ -178,8 +179,8 @@ export function createSignIn({
   async function submitCode() {
     if (busy) return;
     const code = cleanCode(codeInput.value);
-    if (code.length !== OTP_LENGTH) {
-      showMessage(`Enter the ${OTP_LENGTH}-digit code from the email.`);
+    if (!isEmailOtpCode(code)) {
+      showMessage('Enter the 8-digit sign-in code from the email.');
       codeInput.focus();
       return;
     }
@@ -308,9 +309,9 @@ export function createSignIn({
 
   async function submitMfa() {
     if (busy) return;
-    const code = cleanCode(mfaInput.value);
-    if (code.length !== OTP_LENGTH) {
-      showMessage(`Enter the ${OTP_LENGTH}-digit code from your authenticator app.`);
+    const code = cleanCode(mfaInput.value, TOTP_LENGTH);
+    if (code.length !== TOTP_LENGTH) {
+      showMessage(`Enter the ${TOTP_LENGTH}-digit code from your authenticator app.`);
       mfaInput.focus();
       return;
     }
@@ -333,13 +334,13 @@ export function createSignIn({
     }
   }
 
-  // ---- code inputs: digits only, auto-submit on the 6th digit -------------------
-  function wireCodeInput(input, submit) {
+  // ---- code inputs: digits only (spaces stripped on paste); auto-submit at full length
+  function wireCodeInput(input, submit, maxLength) {
     if (!input) return;
     input.addEventListener('input', () => {
-      const digits = cleanCode(input.value);
+      const digits = cleanCode(input.value, maxLength);
       if (input.value !== digits) input.value = digits;
-      if (digits.length === OTP_LENGTH && !busy) submit();
+      if (digits.length === maxLength && !busy) submit();
     });
   }
 
@@ -357,7 +358,7 @@ export function createSignIn({
   if (googleBtn) googleBtn.addEventListener('click', googleClick);
   if (codeForm) {
     codeForm.addEventListener('submit', (e) => { e.preventDefault(); submitCode(); });
-    wireCodeInput(codeInput, submitCode);
+    wireCodeInput(codeInput, submitCode, EMAIL_OTP_MAX_LENGTH);
   }
   if (resendBtn) resendBtn.addEventListener('click', () => sendCode({ resend: true }));
   if (backBtn) {
@@ -368,7 +369,7 @@ export function createSignIn({
   }
   if (mfaForm) {
     mfaForm.addEventListener('submit', (e) => { e.preventDefault(); submitMfa(); });
-    wireCodeInput(mfaInput, submitMfa);
+    wireCodeInput(mfaInput, submitMfa, TOTP_LENGTH);
   }
   if (mfaSignOut) mfaSignOut.addEventListener('click', () => onSignOut(mfaSignOut));
 

@@ -4,7 +4,7 @@
 // attached to that container, so re-rendering the screen drops them with it.
 import { esc } from './esc.js';
 import {
-  OTP_LENGTH, cleanCode,
+  TOTP_LENGTH, cleanCode,
   passkeysSupported, listPasskeys, registerPasskeySafe, deletePasskey,
   totpStatus, startTotpEnrollment, cancelTotpEnrollment, verifyTotp, removeTotp,
 } from './auth-methods.js';
@@ -79,14 +79,14 @@ export function mountSecurityPanel(container, { totp = false, deps = {} } = {}) 
       body = `
         <ol class="text-sm mt-2 space-y-1 list-decimal pl-5">
           <li>Open your authenticator app (Google Authenticator, 1Password, Authy…) and scan this code.</li>
-          <li>Type the ${OTP_LENGTH}-digit code it shows.</li>
+          <li>Type the ${TOTP_LENGTH}-digit code it shows.</li>
         </ol>
         ${e.qr ? `<img src="${esc(e.qr)}" alt="QR code for your authenticator app" class="mt-3 h-44 w-44 rounded-lg border border-navy-100 bg-white p-2" width="176" height="176">` : ''}
         <div class="mt-3 text-xs text-navy-700/60">Can’t scan? Enter this key by hand:</div>
         <code class="block mt-1 text-sm font-mono break-all select-all bg-navy-50 rounded-lg px-3 py-2">${esc(e.secret)}</code>
         <form data-sec-form="totp-verify" class="mt-3 space-y-2" novalidate>
-          <label class="block text-sm" for="sec-totp-code">${OTP_LENGTH}-digit code</label>
-          <input id="sec-totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="${OTP_LENGTH}" class="${CODE_INPUT}" required>
+          <label class="block text-sm" for="sec-totp-code">${TOTP_LENGTH}-digit code</label>
+          <input id="sec-totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="${TOTP_LENGTH}" class="${CODE_INPUT}" required>
           <div class="flex gap-2 flex-wrap">
             <button type="submit" class="btn-primary min-h-[44px] px-5 rounded-xl"${t.busy ? ' disabled' : ''}>Turn on</button>
             <button type="button" class="${BTN}" data-sec-action="cancel-totp">Cancel</button>
@@ -207,9 +207,9 @@ export function mountSecurityPanel(container, { totp = false, deps = {} } = {}) 
   async function onVerify(form) {
     const t = st.totp;
     const input = form.querySelector('input[name=code]');
-    const code = cleanCode(input && input.value);
-    if (code.length !== OTP_LENGTH) {
-      t.error = `Enter the ${OTP_LENGTH}-digit code from your authenticator app.`;
+    const code = cleanCode(input && input.value, TOTP_LENGTH);
+    if (code.length !== TOTP_LENGTH) {
+      t.error = `Enter the ${TOTP_LENGTH}-digit code from your authenticator app.`;
       render();
       const again = container.querySelector('#sec-totp-code');
       if (again) { again.value = code; again.focus(); }
@@ -247,7 +247,7 @@ export function mountSecurityPanel(container, { totp = false, deps = {} } = {}) 
   });
   container.addEventListener('input', (e) => {
     if (e.target.id !== 'sec-totp-code') return;
-    const digits = cleanCode(e.target.value);
+    const digits = cleanCode(e.target.value, TOTP_LENGTH);
     if (e.target.value !== digits) e.target.value = digits;
   });
 

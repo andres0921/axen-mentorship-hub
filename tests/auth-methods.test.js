@@ -73,17 +73,36 @@ describe('email code', () => {
     expect(res.message).toMatch(/offline/i);
   });
 
-  it('verifies a 6-digit code with type "email"', async () => {
+  it('strips spaces and other non-digits from a pasted code, up to 8 digits', () => {
+    expect(m.cleanCode('12 34 56 78')).toBe('12345678');
+    expect(m.cleanCode('12-34-56-78')).toBe('12345678');
+    expect(m.cleanCode('1234567890')).toBe('12345678'); // never send a truncated-to-6 code
+    expect(m.cleanCode('12 34 56')).toBe('123456');
+    expect(m.isEmailOtpCode('123456')).toBe(true);
+    expect(m.isEmailOtpCode('1234567')).toBe(true);
+    expect(m.isEmailOtpCode('12345678')).toBe(true);
+    expect(m.isEmailOtpCode('12345')).toBe(false);
+    expect(m.cleanCode('654 321', m.TOTP_LENGTH)).toBe('654321');
+  });
+
+  it('verifies an 8-digit code with type "email"', async () => {
+    const session = { user: { id: 'u1' } };
+    auth.verifyOtp.mockResolvedValue({ data: { session }, error: null });
+    expect(await m.verifyEmailOtp('a@b.co', '12 34 56 78')).toEqual({ ok: true, session });
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ email: 'a@b.co', token: '12345678', type: 'email' });
+  });
+
+  it('still verifies a 6-digit email code (older project length)', async () => {
     const session = { user: { id: 'u1' } };
     auth.verifyOtp.mockResolvedValue({ data: { session }, error: null });
     expect(await m.verifyEmailOtp('a@b.co', '123 456')).toEqual({ ok: true, session });
     expect(auth.verifyOtp).toHaveBeenCalledWith({ email: 'a@b.co', token: '123456', type: 'email' });
   });
 
-  it('asks for all 6 digits before calling Supabase', async () => {
+  it('asks for at least 6 digits before calling Supabase', async () => {
     const res = await m.verifyEmailOtp('a@b.co', '12345');
     expect(res.ok).toBe(false);
-    expect(res.message).toMatch(/6-digit/);
+    expect(res.message).toMatch(/8-digit sign-in code/);
     expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
 
