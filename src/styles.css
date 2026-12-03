@@ -128,8 +128,8 @@ input:focus, textarea:focus, select:focus {
 .auth-code-input {
   font-size: 1.625rem;
   font-weight: 600;
-  letter-spacing: 0.45em;
-  text-indent: 0.45em; /* balances the trailing letter-spacing so digits look centred */
+  letter-spacing: 0.28em;
+  text-indent: 0.28em; /* balances the trailing letter-spacing so digits look centred */
   text-align: center;
   font-variant-numeric: tabular-nums;
 }

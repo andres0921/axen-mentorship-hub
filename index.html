@@ -39,7 +39,7 @@
 
         <div data-auth-step="email" class="hidden">
           <h1 class="auth-title">Sign in</h1>
-          <p id="auth-lead" class="auth-lead" data-password-text="Sign in with your email and password.">Enter your email and we’ll send you a 6-digit code. No password needed.</p>
+          <p id="auth-lead" class="auth-lead" data-password-text="Sign in with your email and password.">Enter your email and we’ll send you an 8-digit sign-in code. No password needed.</p>
           <form id="auth-form" class="space-y-3 mt-5" novalidate>
             <label for="auth-email" class="auth-label">Email</label>
             <input type="email" id="auth-email" name="email" placeholder="you@example.com" required autocomplete="username webauthn" inputmode="email" autocapitalize="none" spellcheck="false" class="auth-input">
@@ -74,9 +74,9 @@
 
         <form id="auth-code-form" data-auth-step="code" class="hidden" novalidate>
           <h1 class="auth-title">Check your email</h1>
-          <p class="auth-lead">If <strong id="auth-code-email" class="break-all text-navy-900"></strong> has an account, we just sent it a 6-digit code.</p>
-          <label for="auth-code" class="auth-label mt-5">6-digit code</label>
-          <input type="text" id="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required class="auth-input auth-code-input" aria-describedby="auth-code-hint">
+          <p class="auth-lead">If <strong id="auth-code-email" class="break-all text-navy-900"></strong> has an account, we just sent it an 8-digit sign-in code.</p>
+          <label for="auth-code" class="auth-label mt-5">Sign-in code</label>
+          <input type="text" id="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required class="auth-input auth-code-input" aria-describedby="auth-code-hint">
           <button type="submit" id="auth-code-submit" class="auth-primary btn-primary mt-3">Sign in</button>
           <p id="auth-code-hint" class="auth-hint">No code in the email? Tap the sign-in button in it instead. That works too.</p>
           <div class="auth-row">

@@ -80,7 +80,7 @@ with `next=/mentee/` still lands on `/`.
 <h2>Welcome to AXEN Mentorship</h2>
 <p>Your mentor has invited you to the AXEN Mentorship portal, where you can see your progress, submit weekly check-ins and ask your mentor for help.</p>
 <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/mentee/">Open my mentorship portal</a></p>
-<p>Or type this 6-digit code in the app:</p>
+<p>Or type this 8-digit sign-in code in the app:</p>
 <p style="font-size:32px;font-weight:700;letter-spacing:8px;font-family:monospace">{{ .Token }}</p>
 <p>On the page that opens, tap <strong>Continue</strong>. This link works once and expires in 24 hours. If it has expired, go to {{ .SiteURL }}/mentee/ and request a new sign-in link.</p>
 <p>If you weren't expecting this, you can ignore this email.</p>
@@ -90,7 +90,7 @@ with `next=/mentee/` still lands on `/`.
 ```html
 <h2>Sign in to AXEN Mentorship</h2>
 <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=magiclink&next=/mentee/">Sign in</a></p>
-<p>Or type this 6-digit sign-in code in the app:</p>
+<p>Or type this 8-digit sign-in code in the app:</p>
 <p style="font-size:32px;font-weight:700;letter-spacing:8px;font-family:monospace">{{ .Token }}</p>
 <p>On the page that opens, tap <strong>Continue</strong>. This link works once and expires in 1 hour.</p>
 <p>If you didn't ask to sign in, you can ignore this email.</p>
@@ -102,7 +102,7 @@ invite asks for a sign-in link, so set it too:
 ```html
 <h2>Sign in to AXEN Mentorship</h2>
 <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/mentee/">Confirm and sign in</a></p>
-<p>Or type this 6-digit sign-in code in the app:</p>
+<p>Or type this 8-digit sign-in code in the app:</p>
 <p style="font-size:32px;font-weight:700;letter-spacing:8px;font-family:monospace">{{ .Token }}</p>
 <p>On the page that opens, tap <strong>Continue</strong>.</p>
 ```
@@ -113,9 +113,10 @@ invite asks for a sign-in link, so set it too:
 ```
 
 Optional, under **Authentication → Providers → Email**: set **Email OTP Expiration**
-to `3600` (1 hour). Leave **Email OTP Length** at `6` (the app's code box expects 6 digits).
+to `3600` (1 hour). Set **Email OTP Length** to `8` (this project emails 8-digit
+codes; the app accepts 6–8 digits and must not truncate an 8-digit code).
 
-The `{{ .Token }}` block is the 6-digit code for in-app sign-in (see "Easier sign-in"
+The `{{ .Token }}` block is the 8-digit sign-in code for in-app sign-in (see "Easier sign-in"
 below). Keep the `token_hash` Continue links exactly as they are; both work from the same email.
 
 ---
@@ -222,7 +223,7 @@ Clean up: delete the test mentee (and the test auth user under Authentication �
 
 The app now offers, on both `/` (mentors) and `/mentee/` (mentees):
 
-1. **Email me a sign-in code** (the main path): type the email, get a 6-digit code, type it in the app.
+1. **Email me a sign-in code** (the main path): type the email, get an 8-digit code, type it in the app.
 2. **Face ID or passkey** (after someone adds a passkey from Profile / Account).
 3. **Continue with Google** (only for people who are already invited).
 4. **Use a password** (mentor app only; mentees never use passwords).
@@ -232,7 +233,7 @@ Everything below is a **live production setting**. The code works safely before 
 of it is done: each option stays hidden or falls back to email until you switch it on.
 Sign-ups stay off throughout; none of these can create a new account.
 
-### 1. Email templates: add the 6-digit code (needed for in-app codes)
+### 1. Email templates: add the 8-digit sign-in code (needed for in-app codes)
 
 **Authentication → Emails → Templates.** Paste the updated **Invite user**, **Magic Link**
 and **Confirm signup** templates from section (d) above. Each keeps the existing
@@ -313,7 +314,7 @@ d. **URL Configuration:** nothing new. The existing `https://mentorship.andresav
 ### Smoke test after switching things on (10 minutes, on https://mentorship.andresaviles.com)
 
 1. `/` → type your email → **Email me a sign-in code** → the email has both the button and a
-   6-digit code → typing the code signs you in.
+   8-digit sign-in code → typing the code signs you in.
 2. Request a code for an email with no account: same "if it has an account…" screen, no email arrives.
 3. Profile → **Add a passkey** → sign out → **Face ID or passkey** signs you in.
 4. Sign out → **Continue with Google** with an invited Google account works; with a

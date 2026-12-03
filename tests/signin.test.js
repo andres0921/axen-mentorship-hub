@@ -52,22 +52,51 @@ describe('mentor sign-in (index.html)', () => {
     expect(overlay.querySelector('#auth-code-resend').disabled).toBe(true); // 60s cooldown
     const code = overlay.querySelector('#auth-code');
     code.value = '12 34 56';
-    code.dispatchEvent(new Event('input')); // auto-submits on the 6th digit
+    code.dispatchEvent(new Event('input')); // 6 digits: strip spaces, do not auto-submit
     await flush();
-    expect(deps.verifyEmailOtp).toHaveBeenCalledWith('a@b.co', '123456');
+    expect(code.value).toBe('123456');
+    expect(deps.verifyEmailOtp).not.toHaveBeenCalled();
+    code.value = '12 34 56 78';
+    code.dispatchEvent(new Event('input')); // auto-submits once 8 digits are in
+    await flush();
+    expect(deps.verifyEmailOtp).toHaveBeenCalledWith('a@b.co', '12345678');
     expect(onSession).toHaveBeenCalled();
     s.stop();
   });
 
   it('code inputs are numeric one-time-code fields', () => {
     const overlay = load('index.html', 'auth-overlay');
-    for (const id of ['auth-code', 'auth-mfa-code']) {
-      const el = overlay.querySelector(`#${id}`);
+    const emailCode = overlay.querySelector('#auth-code');
+    const mfaCode = overlay.querySelector('#auth-mfa-code');
+    for (const el of [emailCode, mfaCode]) {
       expect(el.getAttribute('inputmode')).toBe('numeric');
       expect(el.getAttribute('autocomplete')).toBe('one-time-code');
-      expect(el.getAttribute('maxlength')).toBe('6');
     }
+    expect(emailCode.getAttribute('maxlength')).toBe('8');
+    expect(emailCode.getAttribute('pattern')).toBe('[0-9]{6,8}');
+    expect(mfaCode.getAttribute('maxlength')).toBe('6');
     expect(overlay.querySelector('#auth-email').getAttribute('autocomplete')).toBe('username webauthn');
+  });
+
+  it('submits a 6-digit email code from the form (no auto-submit until 8)', async () => {
+    const overlay = load('index.html', 'auth-overlay');
+    const deps = fakes();
+    const onSession = vi.fn();
+    const s = createSignIn({ root: overlay, prefix: 'auth', app: 'mentor', allowPassword: true, onSession, deps });
+    s.showEmail();
+    overlay.querySelector('#auth-email').value = 'a@b.co';
+    overlay.querySelector('#auth-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    const code = overlay.querySelector('#auth-code');
+    code.value = '123456';
+    code.dispatchEvent(new Event('input'));
+    await flush();
+    expect(deps.verifyEmailOtp).not.toHaveBeenCalled();
+    overlay.querySelector('#auth-code-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(deps.verifyEmailOtp).toHaveBeenCalledWith('a@b.co', '123456');
+    expect(onSession).toHaveBeenCalled();
+    s.stop();
   });
 
   it('hides Google when settings say it is off, shows it when on', async () => {
@@ -134,8 +163,13 @@ describe('mentee sign-in (mentee/index.html)', () => {
   it('is passwordless, uses the mentee redirect app, and has updated copy', async () => {
     const section = load('mentee/index.html', 'signin');
     expect(section.querySelector('#signin-password, #signin-use-password')).toBeNull();
-    expect(section.textContent).toMatch(/6-digit code/);
+    expect(section.textContent).toMatch(/8-digit sign-in code/);
+    expect(section.textContent).not.toMatch(/6-digit code/);
     expect(section.textContent).not.toMatch(/sign-in link, no password/);
+    const codeInput = section.querySelector('#signin-code');
+    expect(codeInput.getAttribute('maxlength')).toBe('8');
+    expect(codeInput.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(codeInput.getAttribute('inputmode')).toBe('numeric');
     const deps = fakes();
     const s = createSignIn({ root: section, prefix: 'signin', app: 'mentee', deps });
     s.showEmail();

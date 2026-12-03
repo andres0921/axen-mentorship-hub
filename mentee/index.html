@@ -24,7 +24,7 @@
     </div>
   </header>
 
-  <!-- Sign in: 6-digit email code (the same email also has a sign-in button),
+  <!-- Sign in: 8-digit email sign-in code (the same email also has a sign-in button),
        plus passkey / Google when the project has them on. Mentees never use a
        password. Same structure as the mentor sign-in (src/shared/signin.js). -->
   <section id="signin" class="hidden auth-screen flex flex-col items-center">
@@ -39,7 +39,7 @@
       <div class="auth-card bg-white rounded-2xl p-6 sm:p-8 shadow-2xl">
         <div data-auth-step="email">
           <h1 class="auth-title">Sign in</h1>
-          <p class="auth-lead">Enter the email your mentor invited. We’ll email you a 6-digit code. No password needed.</p>
+          <p class="auth-lead">Enter the email your mentor invited. We’ll email you an 8-digit sign-in code. No password needed.</p>
           <form id="signin-form" class="space-y-3 mt-5" novalidate>
             <label for="signin-email" class="auth-label">Email</label>
             <input type="email" id="signin-email" name="email" placeholder="you@example.com" required autocomplete="username webauthn" inputmode="email" autocapitalize="none" spellcheck="false" class="auth-input">
@@ -62,9 +62,9 @@
 
         <form id="signin-code-form" data-auth-step="code" class="hidden" novalidate>
           <h1 class="auth-title">Check your email</h1>
-          <p class="auth-lead">If <strong id="signin-code-email" class="break-all text-navy-900"></strong> is enrolled, we just sent it a 6-digit code. Check spam too.</p>
-          <label for="signin-code" class="auth-label mt-5">6-digit code</label>
-          <input type="text" id="signin-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required class="auth-input auth-code-input" aria-describedby="signin-code-hint">
+          <p class="auth-lead">If <strong id="signin-code-email" class="break-all text-navy-900"></strong> is enrolled, we just sent it an 8-digit sign-in code. Check spam too.</p>
+          <label for="signin-code" class="auth-label mt-5">Sign-in code</label>
+          <input type="text" id="signin-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required class="auth-input auth-code-input" aria-describedby="signin-code-hint">
           <button type="submit" id="signin-code-submit" class="auth-primary btn-primary mt-3">Sign in</button>
           <p id="signin-code-hint" class="auth-hint">No code in the email? Tap the sign-in button in it instead. That works too.</p>
           <div class="auth-row">

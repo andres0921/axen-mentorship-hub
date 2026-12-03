@@ -1,5 +1,6 @@
 // Sign-in methods shared by the mentor app (/) and the mentee portal (/mentee/):
-// 6-digit email code (+ the existing magic link in the same email), passkeys,
+// 8-digit email sign-in code (the same email also has a magic link; 6-digit
+// codes still verify, in case a project hasn't switched length yet), passkeys,
 // Google, password, and optional TOTP two-step for admins. Protocol logic lives
 // here only; src/shared/signin.js and src/shared/security-panel.js are the UI.
 //
@@ -12,7 +13,14 @@
 import { supabase } from './supabase.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL, MENTEE_PORTAL_PATH, MENTOR_APP_PATH } from './config.js';
 
-export const OTP_LENGTH = 6;
+// Authenticator-app (TOTP) codes are always 6 digits.
+export const TOTP_LENGTH = 6;
+export const OTP_LENGTH = TOTP_LENGTH;
+// Email OTPs: this project emails 8 digits. Accept 6–8 so a 6-digit project
+// still works, and so we never truncate an 8-digit code to 6 (which made
+// /auth/v1/verify return 403 otp_expired).
+export const EMAIL_OTP_MIN_LENGTH = 6;
+export const EMAIL_OTP_MAX_LENGTH = 8;
 // Supabase lets the same address request one email per 60 seconds.
 export const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -117,7 +125,7 @@ export function friendlyAuthMessage(err, context = '') {
 }
 
 // ---------------------------------------------------------------------------
-// Email: 6-digit code (the same email also carries the magic link)
+// Email: sign-in code (the same email also carries the magic link)
 // ---------------------------------------------------------------------------
 export function normalizeEmail(value) {
   return String(value || '').trim();
@@ -127,8 +135,16 @@ export function isPlausibleEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(value));
 }
 
-export function cleanCode(value) {
-  return String(value || '').replace(/\D+/g, '').slice(0, OTP_LENGTH);
+// Strip spaces and other non-digits (safe for paste). Caps at maxLength.
+export function cleanCode(value, maxLength = EMAIL_OTP_MAX_LENGTH) {
+  const cap = Number(maxLength);
+  const digits = String(value || '').replace(/\D+/g, '');
+  return Number.isFinite(cap) && cap > 0 ? digits.slice(0, cap) : digits;
+}
+
+export function isEmailOtpCode(value) {
+  const n = cleanCode(value).length;
+  return n >= EMAIL_OTP_MIN_LENGTH && n <= EMAIL_OTP_MAX_LENGTH;
 }
 
 // Ask Supabase to email a code + link. Resolves to:
@@ -159,7 +175,7 @@ export async function sendEmailOtp(email, app) {
 
 export async function verifyEmailOtp(email, code) {
   const token = cleanCode(code);
-  if (token.length !== OTP_LENGTH) return { ok: false, kind: 'otp_short', message: `Enter the ${OTP_LENGTH}-digit code from the email.` };
+  if (!isEmailOtpCode(token)) return { ok: false, kind: 'otp_short', message: 'Enter the 8-digit sign-in code from the email.' };
   let data = null;
   let error = null;
   try {
@@ -433,8 +449,8 @@ export async function mfaGateStatus() {
 }
 
 export async function verifyTotp(factorId, code) {
-  const token = cleanCode(code);
-  if (token.length !== OTP_LENGTH) return { ok: false, kind: 'otp_short', message: `Enter the ${OTP_LENGTH}-digit code from your authenticator app.` };
+  const token = cleanCode(code, TOTP_LENGTH);
+  if (token.length !== TOTP_LENGTH) return { ok: false, kind: 'otp_short', message: `Enter the ${TOTP_LENGTH}-digit code from your authenticator app.` };
   let res;
   try {
     res = await supabase.auth.mfa.challengeAndVerify({ factorId, code: token });

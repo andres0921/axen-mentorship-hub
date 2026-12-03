@@ -74,12 +74,22 @@ for (const page of PAGES) {
     if (!/name="viewport"[^>]*viewport-fit=cover/.test(html)) fail('index.html: viewport must include viewport-fit=cover');
     if (!/<link\b[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"/.test(html)) fail('index.html: manifest link missing');
   }
-  // sign-in: 6-digit email code is the primary path on both apps
+  // sign-in: 8-digit email code is the primary path on both apps (accepts 6–8)
   if (page === 'index.html' || page === 'mentee/index.html') {
-    const p = page === 'index.html' ? 'auth' : 'signin';
-    if (!new RegExp(`id="${p}-code"[^>]*autocomplete="one-time-code"`).test(html)) fail(`${page}: #${p}-code one-time-code input missing`);
+    const pfx = page === 'index.html' ? 'auth' : 'signin';
+    const tag = (html.match(new RegExp(`id="${pfx}-code"[^>]*`)) || [])[0] || '';
+    if (!/autocomplete="one-time-code"/.test(tag)) fail(`${page}: #${pfx}-code one-time-code input missing`);
+    if (!/inputmode="numeric"/.test(tag)) fail(`${page}: #${pfx}-code inputmode=numeric missing`);
+    if (!/maxlength="8"/.test(tag)) fail(`${page}: #${pfx}-code must accept 8 digits (maxlength=8)`);
     if (!/Email me a sign-in code/.test(html)) fail(`${page}: "Email me a sign-in code" button missing`);
+    // Mentor MFA may still say "6-digit" for the authenticator app. The email
+    // sign-in step (and the whole mentee page) must not.
+    if (page === 'mentee/index.html' && /6-digit/.test(html)) fail(`${page}: email sign-in copy still says 6-digit`);
+    if (page === 'index.html' && (/>6-digit code</.test(html) || /sent it a 6-digit/.test(html) || /send you a 6-digit/.test(html))) {
+      fail(`${page}: email sign-in copy still says 6-digit`);
+    }
   }
+
 }
 
 // 3. secrets / legacy leftovers in ANY output file
