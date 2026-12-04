@@ -27,10 +27,11 @@ summary on each mentee's page.
 - **Home**: a "Follow-ups due today" card (due today plus overdue, overdue first,
   up to 5 with a one-tap **Log** button).
 
-**Mentor / admin app (`/`)**: the mentee detail page has a **Leads** section with
-total / open / due-today / overdue counts, last contact date, counts by type and
-by status, and the overdue follow-ups (name, type, status, date). It's read-only.
-The mentor app never loads lead phone numbers, emails or notes.
+**Mentor / admin app (`/`)**: the mentee detail page opens with a **Leads** section
+(counts plus a table of every lead for that mentee: name, type, status, last
+contacted, next follow-up, date added). Rows are sorted overdue first, then by
+follow-up date. It's read-only. The mentor app never loads lead phone numbers,
+emails or notes.
 
 **Reminder email**: every day at 14:00 UTC (8 AM Central standard time, 9 AM during
 daylight time) a Vercel Cron job emails each mentee **one** digest of their leads
