@@ -223,17 +223,29 @@ describe('mentee lead views', () => {
 });
 
 describe('mentor read-only lead summary', () => {
-  it('shows counts and overdue follow-ups, escaped, without contact details or edit controls', () => {
+  it('shows counts and every lead in a table, overdue first, escaped, without contact details or edit controls', () => {
     const d = dom(renderLeadsSummary([
-      lead({ name: XSS, lead_type: 'investor', status: 'new', next_follow_up_on: '2026-03-01', phone: '555-0100', email: 'x@y.z' }),
-      lead({ name: 'B', lead_type: 'seller', status: 'closed' }),
+      lead({ name: 'Closed one', lead_type: 'seller', status: 'closed', next_follow_up_on: '2026-01-01', created_at: '2026-01-05T12:00:00Z' }),
+      lead({ name: XSS, lead_type: 'investor', status: 'new', next_follow_up_on: '2026-03-01', last_contacted_at: '2026-02-20', created_at: '2026-02-01T12:00:00Z', phone: '555-0100', email: 'x@y.z' }),
+      lead({ name: 'Upcoming', lead_type: 'mortgage', status: 'contacted', next_follow_up_on: '2026-03-20', created_at: '2026-03-02T12:00:00Z' }),
     ], TODAY));
     expect(d.querySelector('img')).toBeNull();
-    expect(d.textContent).toMatch(/Investor · 1/);
-    expect(d.textContent).toMatch(/Closed · 1/);
-    expect(d.textContent).toMatch(/Overdue follow-ups/);
+    expect(d.textContent).toMatch(/Total\s+3/);
+    expect(d.textContent).toMatch(/Open\s+2/);
+    expect(d.textContent).toMatch(/Overdue\s+1/);
+    const tableRows = [...d.querySelectorAll('[data-leads-table] [data-lead-row]')];
+    expect(tableRows.map(r => r.dataset.leadRow)).toEqual(['overdue', 'upcoming', 'none']);
+    expect(tableRows.map(r => r.querySelector('td').textContent.trim())).toEqual([XSS, 'Upcoming', 'Closed one']);
+    expect(d.textContent).toMatch(/Investor/);
+    expect(d.textContent).toMatch(/Overdue · /);
+    expect(d.textContent).toMatch(/Feb 20, 2026/); // last contacted
+    expect(d.textContent).toMatch(/Feb 1, 2026/);  // date added
+    expect(d.querySelector('[data-leads-table] thead').textContent).toMatch(/Name/);
+    expect(d.querySelector('[data-leads-table] thead').textContent).toMatch(/Date added/);
     expect(d.textContent).not.toMatch(/555-0100|x@y\.z/);
     expect(d.querySelector('form, button, [data-action], input')).toBeNull();
+    // Mobile list includes the same rows (hidden visually via md:hidden, still in the DOM).
+    expect(d.querySelectorAll('[data-leads-list] [data-lead-row]')).toHaveLength(3);
   });
   it('has an empty state', () => {
     expect(renderLeadsSummary([], TODAY)).toMatch(/No leads tracked yet/);

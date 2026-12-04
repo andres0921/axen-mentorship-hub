@@ -10,11 +10,11 @@ import { state, render, isAdmin } from './state.js';
 
 export async function loadFromSupabase() {
   if (!state.user) return;
-  // Read-only lead summary (RLS: own mentees / admin all). No contact details
-  // are selected. Tolerates migration 0005 not being applied yet.
+  // Read-only lead table (RLS: own mentees / admin all). No contact details
+  // (phone, email, notes) are selected. Tolerates migration 0005 not being applied yet.
   // (query builders are lazy thenables; Promise.resolve starts it now)
   const leadsPromise = Promise.resolve(supabase.from('leads')
-    .select('id, mentee_id, name, lead_type, status, last_contacted_at, next_follow_up_on, updated_at'));
+    .select('id, mentee_id, name, lead_type, status, last_contacted_at, next_follow_up_on, created_at, updated_at'));
   // Staff read the view, never mentor_reviews, so mentee_id stays hidden on
   // anonymous rows when the viewer is the assigned mentor (migration 0007).
   const reviewsPromise = Promise.resolve(supabase.from('mentor_reviews_visible')
