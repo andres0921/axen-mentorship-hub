@@ -102,9 +102,7 @@
 }
 .mp-brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .mp-brand-logo { width: 2.5rem; height: 2.5rem; object-fit: contain; flex-shrink: 0; }
-.mp-brand-text { display: flex; flex-direction: column; line-height: 1.15; }
-.mp-brand-name { font-size: 1.25rem; color: #fff; }
-.mp-brand-sub { font-size: 0.75rem; color: rgba(255, 255, 255, 0.6); }
+.mp-brand-name { font-size: 1.125rem; color: #fff; line-height: 1.2; }
 .mp-sidebar .mp-brand { padding: 0 0.75rem 1.5rem; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 
 .mp-side-nav { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 1.25rem; flex: 1; }
@@ -181,8 +179,7 @@
   padding: 0.625rem 1rem;
 }
 .mp-brand-top .mp-brand-logo { width: 2rem; height: 2rem; }
-.mp-brand-top .mp-brand-name { font-size: 1.0625rem; }
-.mp-brand-top .mp-brand-sub { font-size: 0.6875rem; }
+.mp-brand-top .mp-brand-name { font-size: 1.0625rem; white-space: nowrap; }
 .mp-topbar-account { display: inline-flex; border-radius: 9999px; }
 body.auth-open .mp-topbar,
 body.auth-open .mp-sidebar { display: none !important; }
