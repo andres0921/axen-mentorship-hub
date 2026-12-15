@@ -10,6 +10,7 @@ import { today, reportError, downloadBlob } from '../shared/format.js';
 import { state, resetState, setRenderer, render, navigate, parseHash, isAdmin } from './state.js';
 import * as data from './data.js';
 import { dom } from './views/common.js';
+import { downloadFormPdf, emailFormPdf } from '../shared/form-pdf.js';
 import { renderDashboard, renderMentees, renderCommitments, filterMentees, renderDashboardSkeleton } from './views/dashboard.js';
 import { renderMenteeDetail } from './views/menteeDetail.js';
 import {
@@ -380,6 +381,16 @@ registerActions({
     const n = await data.shareAllPastFeedback(el.dataset.menteeId);
     await data.loadFromSupabase();
     alert(`${n} feedback item${n === 1 ? '' : 's'} shared.`);
+  }),
+  'download-form-pdf': (el) => withButton(el, async () => {
+    await downloadFormPdf({ formType: el.dataset.form, sourceId: el.dataset.id, audience: el.dataset.audience || 'mentor' });
+  }),
+  'email-form-pdf': (el) => withButton(el, async () => {
+    const escalation = el.dataset.form === 'escalation';
+    const what = escalation ? 'Email this escalation PDF to the mentor? (Escalations are never sent to the mentee.)' : 'Email this PDF? The mentor gets the mentor copy; the mentee gets their copy if they are allowed to see it. The admin gets a BCC copy when that setting is on.';
+    if (!confirm(what)) return;
+    const msg = await emailFormPdf({ formType: el.dataset.form, sourceId: el.dataset.id });
+    alert(msg);
   }),
   'toggle-share-checkin': (el) => withButton(el, async () => {
     await data.setCheckInShared(el.dataset.id, el.dataset.shared !== '1');

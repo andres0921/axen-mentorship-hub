@@ -23,6 +23,15 @@ const ACTIONS_ROW = 'form-actions flex gap-3';
 const SUBMIT_BTN = 'btn-primary px-8 py-3 rounded-xl min-h-[44px] max-md:flex-1 max-md:px-4';
 // Modal submit/cancel row. Phones: pinned to the bottom of the sheet with
 // Cancel left / primary right (.sheet-actions). md+: the original row.
+export const RESOURCES_DIRECTED = [
+  ['lightspeed_vt', 'LightSpeed VT'],
+  ['live_onboarding', 'Axen Live Onboarding (Tue / Wed / Thu at 11 AM MT)'],
+  ['live_agent_support', 'Live Agent Support Zoom (8 AM - 6 PM PDT)'],
+  ['deal_desk', 'Deal Desk / Transaction Coordinator'],
+  ['success_center', 'Axen Success Center Google Drive'],
+  ['other', 'Other'],
+];
+
 const MODAL_ACTIONS = 'sheet-actions flex gap-2 pt-2 max-md:flex-row-reverse';
 const MODAL_BTN = 'max-md:min-h-[44px] max-md:flex-1';
 
@@ -95,6 +104,13 @@ export function renderCheckInForm() {
         <div>
           <label class="block text-sm mb-1">Specific Direction Given</label>
           <textarea name="specificDirectionGiven" rows="2" class="${INPUT}"></textarea>
+        </div>
+        <div>
+          <span class="block text-sm mb-1 font-medium">Resources Directed To</span>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-1">
+            ${RESOURCES_DIRECTED.map(([value, label]) => `<label class="${CHECK_LABEL}"><input type="checkbox" name="resourcesDirectedTo" value="${value}" class="${CHECK_BOX}"> ${esc(label)}</label>`).join('')}
+          </div>
+          <input type="text" name="resourcesDirectedNote" maxlength="500" placeholder="LightSpeed VT module / other detail" class="${INPUT} mt-2">
         </div>
         <div>
           <label class="block text-sm mb-1">Prior Commitment Status</label>
@@ -172,6 +188,7 @@ export function renderCheckInForm() {
     e.preventDefault();
     const form = e.target;
     const data = Object.fromEntries(new FormData(form).entries());
+    const resourcesDirectedTo = new FormData(form).getAll('resourcesDirectedTo').filter(v => RESOURCES_DIRECTED.some(([k]) => k === v));
     const mentee = state.mentees.find(x => x.id === data.menteeId);
     const checkIn = {
       menteeId: data.menteeId,
@@ -186,6 +203,8 @@ export function renderCheckInForm() {
       totalClosed: data.totalClosed ? Number(data.totalClosed) : null,
       generalAssessmentNotes: data.generalAssessmentNotes || null,
       specificDirectionGiven: data.specificDirectionGiven || null,
+      resourcesDirectedTo,
+      resourcesDirectedNote: (data.resourcesDirectedNote || '').trim() || null,
       priorCommitmentStatus: data.priorCommitmentStatus || null,
       verificationNotes: data.verificationNotes || null,
       topicsDiscussed: data.topicsDiscussed || null,
