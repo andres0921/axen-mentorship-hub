@@ -34,6 +34,7 @@ There is no public sign-up. Roles live in `public.profiles.role`
   feedback ("Got it" plus a form to leave feedback for their mentor: 1–5
   ratings, optional comment, optional anonymity, once every 30 days), get help,
   account (phone, sign out). See **`docs/MENTOR_FEEDBACK_PLAN.md`**.
+- **Progression form PDFs:** check-in recap, kickoff summary and graduation PDFs in the AXU-M9 look, emailed to mentor and mentee (escalation PDFs to the mentor only), plus Download PDF / Email PDF buttons. Off until switched on. See **`docs/PROGRESSION_FORM_PDFS.md`**.
 - **Lead tracker:** mentees track leads (investor / seller / first-time buyer /
   mortgage), log interactions, and set follow-ups. Home shows "Follow-ups due today",
   and a daily Vercel Cron emails a reminder digest. Mentors and the admin get a

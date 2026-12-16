@@ -49,6 +49,7 @@ done
 
 run supabase/tests/04_fixtures.sql
 run supabase/tests/activity_notifications.sql
+run supabase/tests/progression_form_pdfs.sql
 run supabase/tests/rls_matrix.sql
 
 # Scenario 2: migrations on an EMPTY project (fresh install, no legacy data).
