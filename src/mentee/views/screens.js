@@ -470,6 +470,7 @@ export function sessionsScreen() {
           ${line('Check-in cadence', k.agreed_check_in_cadence)}
           ${line('Initial commitment', k.initial_commitment)}
           ${line('My why', k.student_why_notes)}
+          <div class="mt-3"><button type="button" data-action="download-form-pdf" data-form="kickoff" data-id="${esc(k.id)}" class="text-xs px-3 py-1.5 rounded-lg border border-navy-200 bg-white max-md:min-h-[44px]">Download kickoff PDF</button></div>
         </div>` : '';
   const timeline = m.checkIns.length ? `<ol class="mp-session-list">${m.checkIns.map(c => `
         <li class="${CARD} mp-session-card">
@@ -489,6 +490,7 @@ export function sessionsScreen() {
           ${c.student_commitment ? line('Your commitment', c.student_commitment + (c.commitment_due_date ? ` (due ${formatDate(c.commitment_due_date)})` : '')) : ''}
           ${c.next_check_in_date || c.next_check_in_format ? line('Next check-in', [c.next_check_in_date ? formatDate(c.next_check_in_date) : '', c.next_check_in_format || ''].filter(Boolean).join(' · ')) : ''}
           </div>
+          <div class="mt-3"><button type="button" data-action="download-form-pdf" data-form="check_in" data-id="${esc(c.id)}" class="text-xs px-3 py-1.5 rounded-lg border border-navy-200 bg-white max-md:min-h-[44px]">Download PDF</button></div>
         </li>`).join('')}</ol>`
     : `<div class="${CARD}">${emptyState({ iconName: 'sessions', title: 'No sessions shared yet', body: 'Check-ins your mentor shares with you will appear here.' })}</div>`;
   const chart = m.checkIns.length > 1 ? `<div class="${CARD}"><h3 class="mp-card-title mb-2">Your scores over time</h3>${buildTrendChart(chartRows)}</div>` : '';

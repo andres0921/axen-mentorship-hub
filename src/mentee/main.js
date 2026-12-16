@@ -23,6 +23,7 @@ import {
 import { localIsoDate, readLeadFields, readInteractionFields } from '../shared/leads.js';
 import { readMentorReviewForm } from '../shared/mentor-reviews.js';
 import { icon, initials } from './views/ui.js';
+import { downloadFormPdf } from '../shared/form-pdf.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['signin', 'not-set-up', 'loading', 'app'];
@@ -284,6 +285,16 @@ async function withButton(el, fn) {
 }
 
 registerActions({
+  'download-form-pdf': async (el) => {
+    el.disabled = true;
+    try {
+      await downloadFormPdf({ formType: el.dataset.form, sourceId: el.dataset.id, audience: 'mentee' });
+    } catch (err) {
+      alert(err && err.message ? err.message : 'Could not download the PDF.');
+    } finally {
+      el.disabled = false;
+    }
+  },
   'more-open': () => openMoreSheet(),
   'more-close': () => closeMoreSheet({ restoreFocus: true }),
   'sign-out': (el) => withButton(el, async () => {

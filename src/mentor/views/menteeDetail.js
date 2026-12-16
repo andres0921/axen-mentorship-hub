@@ -7,6 +7,8 @@ import { displayReview } from '../../shared/mentor-reviews.js';
 import { state, isAdmin, isMyMentee, mentorName } from '../state.js';
 import { dom, setHeader, statusClass, detailLine, sharedBadge, MENTOR_ONLY_BADGE } from './common.js';
 import { renderDashboard } from './dashboard.js';
+import { pdfButtons } from '../../shared/form-pdf.js';
+import { RESOURCES_DIRECTED } from './forms.js';
 
 export const HELP_CATEGORY_LABELS = {
   transaction: 'Transaction question',
@@ -45,6 +47,7 @@ function renderKickoffs(menteeId) {
         ${k.next_check_in_date ? detailLine('Next check-in', formatDate(k.next_check_in_date)) : ''}
         ${link}
         ${detailLine('Student’s why', k.student_why_notes)}
+        <div class="mt-3">${pdfButtons({ formType: 'kickoff', sourceId: esc(k.id) })}</div>
         ${detailLine('Expectations covered', k.expectations_notes)}
       </div>
     `;
@@ -391,6 +394,7 @@ export function renderMenteeDetail(id) {
         <div class="card p-6">
           <h3 class="font-medium mb-3">Graduation Readiness</h3>
           ${buildReadiness(m, checkIns)}
+          ${(() => { const g = latestGraduation(m.id); return g ? `<div class="mt-3 text-sm"><div class="text-navy-700/50 mb-1">Graduation recommendation: ${esc(g.status)}</div>${pdfButtons({ formType: 'graduation', sourceId: esc(g.id), email: g.status === 'approved', menteeCopy: g.status === 'approved' })}</div>` : ''; })()}
         </div>
       </div>
       <div class="lg:col-span-2 space-y-6">
@@ -411,6 +415,7 @@ export function renderMenteeDetail(id) {
           <div class="space-y-4">${renderKickoffs(m.id)}</div>
         </div>
         <div>
+          ${renderEscalations(m.id)}
           <h3 class="section-title text-xl mb-4">Check-In History</h3>
           <div class="space-y-4">
   `;
@@ -437,6 +442,7 @@ export function renderMenteeDetail(id) {
           </div>
           ${c.studentCommitment ? `<div class="text-sm"><span class="text-navy-700/50">Commitment:</span> ${esc(c.studentCommitment)}${c.commitmentDueDate ? ` <span class="text-navy-700/50">(due ${esc(formatDate(c.commitmentDueDate))})</span>` : ''}</div>` : ''}
           ${detailLine('Direction given', c.specificDirectionGiven)}
+          ${(c.resourcesDirectedTo || []).length || c.resourcesDirectedNote ? detailLine('Resources directed to', [...(c.resourcesDirectedTo || []).map(v => (RESOURCES_DIRECTED.find(([k]) => k === v) || [v, v])[1]), c.resourcesDirectedNote || ''].filter(Boolean).join(' · ')) : ''}
           ${detailLine('Prior commitment', PRIOR_COMMITMENT_LABELS[c.priorCommitmentStatus] || c.priorCommitmentStatus)}
           ${detailLine('Topics discussed', c.topicsDiscussed)}
           ${detailLine('Key coaching points', c.keyCoachingPoints)}
@@ -448,6 +454,7 @@ export function renderMenteeDetail(id) {
               ${detailLine('Verification', c.verificationNotes)}
               ${c.escalationFlag ? `<div class="mt-2 text-xs text-red-700 font-medium">⚑ Escalation flagged${c.escalationNotes ? `: ${esc(c.escalationNotes)}` : ''}</div>` : ''}
             </div>` : ''}
+          <div class="mt-3">${pdfButtons({ formType: 'check_in', sourceId: esc(c.id), menteeCopy: !!c.sharedWithMentee })}</div>
         </div>
       `;
     });
@@ -464,4 +471,24 @@ export function renderMenteeDetail(id) {
         </div>
       </div></div>`;
   dom.app.innerHTML = html;
+}
+
+// Escalations are mentor/admin only: the PDF is never sent to the mentee.
+function renderEscalations(menteeId) {
+  const list = (state.escalations || [])
+    .filter(e => e.mentee_id === menteeId)
+    .sort((a, b) => String(b.date_of_submission || b.created_at).localeCompare(String(a.date_of_submission || a.created_at)));
+  if (!list.length) return '';
+  return `
+        <div>
+          <h3 class="section-title text-xl mb-4">Escalations ${MENTOR_ONLY_BADGE}</h3>
+          <div class="space-y-4">${list.map(e => `
+            <div class="card p-5 mentor-only">
+              <div class="font-medium mb-1">Escalation · ${esc(formatDate(e.date_of_submission))}${e.escalation_type ? ` · ${esc(String(e.escalation_type).replace(/_/g, ' '))}` : ''}</div>
+              ${detailLine('Summary', e.situation_summary)}
+              ${detailLine('Recommended next step', e.recommended_next_step)}
+              <div class="mt-3">${pdfButtons({ formType: 'escalation', sourceId: esc(e.id) })}</div>
+            </div>`).join('')}
+          </div>
+        </div>`;
 }

@@ -1,3 +1,4 @@
+import { pdfButtons } from '../../shared/form-pdf.js';
 // Admin (role = 'admin') views: all mentees with a mentor column, and the
 // pending graduation approvals queue.
 import { esc } from '../../shared/esc.js';
@@ -93,6 +94,7 @@ export function renderAdminGraduations() {
           <ul class="list-disc ml-5">${tx.map(t => `<li>${esc(t.propertyAddress)}${t.closeDate ? ` · ${esc(t.closeDate)}` : ''}${t.salePrice != null ? ` · $${esc(Number(t.salePrice).toLocaleString())}` : ''}${t.skySlopeFileNumber ? ` · SkySlope ${esc(t.skySlopeFileNumber)}` : ''}</li>`).join('')}</ul></div>` : ''}
         ${detailLine('Statement', g.mentor_recommendation_statement)}
         ${g.review_note ? detailLine('Review note', g.review_note) : ''}
+        <div class="mt-3">${pdfButtons({ formType: 'graduation', sourceId: esc(g.id), email: g.status === 'approved', menteeCopy: g.status === 'approved' })}</div>
         ${g.status === 'submitted' ? `
           <div class="mt-4 space-y-2">
             <textarea id="grad-note-${esc(g.id)}" rows="2" placeholder="Note to the mentor (optional)" class="w-full border border-navy-200 rounded-lg px-3 py-2 text-sm max-md:text-base"></textarea>
