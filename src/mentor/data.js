@@ -125,6 +125,7 @@ export async function loadFromSupabase() {
     state.mentorReviewsAvailable = true;
     state.mentorReviews = reviewsRes.data || [];
   }
+  await loadIntakes();
   state.profiles = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
   render();
 }
@@ -385,4 +386,35 @@ export async function reviewGraduation(id, decision, note) {
 export async function updateMyProfile(fields) {
   const { error } = await supabase.from('profiles').update(fields).eq('id', state.user.id);
   throwIfError(error, 'Could not update your profile');
+}
+
+// --- agent intakes + onboarding profiles (migration 0011) ---------------------
+// Tolerates the migration not being applied yet (the Intakes view then shows
+// "not switched on yet" and the onboarding card is hidden).
+const INTAKE_COLUMNS = 'id, full_name, email, phone, experience_level, license_status, deals_closed, why_real_estate, goal_90_days, goal_12_months, biggest_challenge, systems, systems_other, preferred_contact, weekly_availability, monday_meeting_ok, status, mentee_id, converted_at, created_at, updated_at';
+
+export async function loadIntakes() {
+  const [intRes, onbRes] = await Promise.all([
+    supabase.from('agent_intakes').select(INTAKE_COLUMNS).order('created_at', { ascending: false }).limit(1000),
+    supabase.from('mentee_onboarding').select('*'),
+  ]);
+  state.intakesAvailable = !intRes.error;
+  state.intakes = intRes.error ? [] : (intRes.data || []);
+  state.onboardingAvailable = !onbRes.error;
+  state.onboarding = onbRes.error ? [] : (onbRes.data || []);
+  if (intRes.error && !isMissingTable(intRes.error)) throwIfError(intRes.error, 'Could not load intakes');
+  if (onbRes.error && !isMissingTable(onbRes.error)) throwIfError(onbRes.error, 'Could not load onboarding profiles');
+}
+
+export async function setIntakeStatus(id, status) {
+  const { error } = await supabase.rpc('set_agent_intake_status', { p_id: id, p_status: status });
+  throwIfError(error, 'Could not update the intake');
+}
+
+// menteeId null => create a new mentee from the intake. Returns the mentee id.
+export async function convertIntake(id, menteeId = null) {
+  const { data, error } = await supabase.rpc('convert_agent_intake', { p_id: id, p_mentee_id: menteeId });
+  if (error && (error.code === 'P0001' || error.code === '42501')) throw new Error(error.message);
+  throwIfError(error, 'Could not convert the intake');
+  return data;
 }

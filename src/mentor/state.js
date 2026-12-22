@@ -13,6 +13,10 @@ export function emptyState() {
     leads: [],
     mentorReviews: [],
     mentorReviewsAvailable: true,
+    intakes: [],
+    intakesAvailable: true,
+    onboarding: [],
+    onboardingAvailable: true,
     profiles: {},
     currentView: 'dashboard',
     selectedMenteeId: null,
@@ -42,7 +46,7 @@ export function render() {
 }
 
 export const VIEWS = ['dashboard', 'mentees', 'mentee', 'checkin', 'escalation', 'graduation', 'feedback',
-  'kickoff', 'commitments', 'admin-mentees', 'admin-graduations', 'admin-mentor-reviews'];
+  'kickoff', 'commitments', 'admin-mentees', 'admin-graduations', 'admin-mentor-reviews', 'intakes'];
 
 export function hashFor(view, menteeId) {
   return view === 'mentee' && menteeId ? `#/mentee/${menteeId}` : `#/${view}`;

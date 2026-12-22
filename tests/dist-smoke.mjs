@@ -26,7 +26,7 @@ function walk(dir) {
 const files = walk(dist);
 
 // 1. entry pages
-const PAGES = ['index.html', 'mentee/index.html', 'auth/confirm/index.html'];
+const PAGES = ['index.html', 'mentee/index.html', 'auth/confirm/index.html', 'intake/index.html'];
 for (const page of PAGES) {
   if (!existsSync(join(dist, page))) fail(`missing dist/${page}`);
 }

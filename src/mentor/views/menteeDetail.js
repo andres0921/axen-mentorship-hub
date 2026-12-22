@@ -9,6 +9,7 @@ import { dom, setHeader, statusClass, detailLine, sharedBadge, MENTOR_ONLY_BADGE
 import { renderDashboard } from './dashboard.js';
 import { pdfButtons } from '../../shared/form-pdf.js';
 import { RESOURCES_DIRECTED } from './forms.js';
+import { renderOnboardingCard } from './intakes.js';
 
 export const HELP_CATEGORY_LABELS = {
   transaction: 'Transaction question',
@@ -391,6 +392,7 @@ export function renderMenteeDetail(id) {
         ${canManage ? `<button type="button" data-action="edit-mentee" data-mentee-id="${mid}" class="w-full py-2 rounded-xl border text-sm max-md:min-h-[44px]">Edit Mentee</button>` : ''}
         <button type="button" data-action="export-summary" data-mentee-id="${mid}" class="w-full py-2 rounded-xl border text-sm max-md:min-h-[44px]">Export Summary</button>
         ${renderPortalCard(m, canManage)}
+        ${renderOnboardingCard(m.id)}
         <div class="card p-6">
           <h3 class="font-medium mb-3">Graduation Readiness</h3>
           ${buildReadiness(m, checkIns)}

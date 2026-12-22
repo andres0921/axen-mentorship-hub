@@ -6,6 +6,7 @@ import { buildTrendChart } from '../../shared/chart.js';
 import { REVIEW_QUESTIONS, canSubmitReview, nextReviewAllowedAt, latestReview } from '../../shared/mentor-reviews.js';
 import { m } from '../data.js';
 import { icon, initials, emptyState } from './ui.js';
+import { onboardingFieldsHtml, onboardingAnswersHtml } from '../../shared/onboarding.js';
 
 const INPUT = 'w-full border border-navy-200 rounded-xl px-4 py-3 text-base bg-white';
 const CARD = 'card p-5';
@@ -90,6 +91,8 @@ function programOverview() {
 // ---------------------------------------------------------------------------
 export function welcomeScreen() {
   const me = m.mentee;
+  const expanded = m.onboardingAvailable;
+  const prefill = m.onboarding || m.onboardingPrefill;
   return `
     <div class="space-y-4 mp-readable">
       <div class="${CARD} mp-welcome-hero text-white">
@@ -98,11 +101,56 @@ export function welcomeScreen() {
       </div>
       ${mentorCard(m.mentor)}
       ${programOverview()}
-      <form id="welcome-form" class="${CARD} space-y-3">
-        <label class="block text-sm font-medium" for="welcome-phone">Confirm your phone number</label>
-        <input id="welcome-phone" name="phone" type="tel" autocomplete="tel" value="${esc(me.phone || '')}" class="${INPUT}" placeholder="(555) 555-5555">
+      <form id="welcome-form" class="${CARD} space-y-4">
+        <div class="space-y-3">
+          <label class="block text-sm font-medium" for="welcome-phone">Confirm your phone number</label>
+          <input id="welcome-phone" name="phone" type="tel" autocomplete="tel" value="${esc(me.phone || (prefill && prefill.phone) || '')}" class="${INPUT}" placeholder="(555) 555-5555">
+        </div>
+        ${expanded ? `
+        <div class="pt-4 border-t border-navy-100">
+          <h3 class="font-medium">About you and your goals</h3>
+          <p class="text-sm text-navy-700/70 mt-1">${prefill
+            ? 'We pre-filled what you shared on the intake form. Review it, update anything that changed, and continue.'
+            : 'Help your mentor get to know you. Answer what you can; you can update these later from Account.'}</p>
+        </div>
+        ${onboardingFieldsHtml(prefill || {}, { inputCls: INPUT })}` : ''}
+        <div data-form-error class="hidden text-sm p-3 rounded-xl bg-red-50 text-red-800" role="alert"></div>
         <button type="submit" class="w-full btn-primary py-3 rounded-xl">Get started</button>
       </form>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Onboarding & goals, editable later from Account (#onboarding).
+export function onboardingScreen() {
+  if (!m.onboardingAvailable) {
+    return `<div>${pageHeader('Onboarding & goals')}<div class="${CARD}">${emptyState({ iconName: 'account', title: 'This isn’t switched on yet' })}</div></div>`;
+  }
+  const row = m.onboarding || m.onboardingPrefill || {};
+  return `
+    <div>
+      ${pageHeader('Onboarding & goals', { sub: 'Your experience, your “why” and your goals. Your mentor sees these.' })}
+      <form id="onboarding-form" class="${CARD} space-y-4 mp-readable">
+        ${onboardingFieldsHtml(row, { inputCls: INPUT })}
+        <div data-form-error class="hidden text-sm p-3 rounded-xl bg-red-50 text-red-800" role="alert"></div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button type="submit" class="mp-btn mp-btn-gold sm:w-auto w-full"><span>Save</span></button>
+          <a href="#account" class="mp-btn mp-btn-ghost sm:w-auto w-full"><span>Back to account</span></a>
+        </div>
+      </form>
+    </div>`;
+}
+
+function onboardingAccountCard() {
+  if (!m.onboardingAvailable) return '';
+  const o = m.onboarding;
+  return `
+    <div class="${CARD}">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h3 class="font-medium">Onboarding & goals</h3>
+        <a href="#onboarding" class="text-sm underline min-h-[44px] inline-flex items-center">${o && o.completed_at ? 'Edit' : 'Fill out'}</a>
+      </div>
+      ${o ? onboardingAnswersHtml(o) : '<div class="text-sm text-navy-700/60">Tell your mentor about your experience and goals.</div>'}
     </div>`;
 }
 
@@ -600,6 +648,7 @@ export function accountScreen(email) {
           <div class="mp-kv"><span class="mp-kv-label">Program start</span><span class="mp-kv-value">${esc(formatDate(me.program_start_date))}</span></div>
         </div>
       </div>
+      ${onboardingAccountCard()}
       <form id="phone-form" class="${CARD} space-y-3">
         <label class="block"><span class="block text-sm mb-1">Phone</span>
           <input name="phone" type="tel" autocomplete="tel" value="${esc(me.phone || '')}" class="${INPUT}"></label>

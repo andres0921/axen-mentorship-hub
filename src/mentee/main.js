@@ -14,7 +14,7 @@ import { weekOf } from '../shared/format.js';
 import * as data from './data.js';
 import { m } from './data.js';
 import {
-  welcomeScreen, homeScreen, checkInScreen, readSelfCheckInForm, sessionsScreen,
+  welcomeScreen, onboardingScreen, homeScreen, checkInScreen, readSelfCheckInForm, sessionsScreen,
   feedbackScreen, mentorFeedbackScreen, helpScreen, accountScreen,
 } from './views/screens.js';
 import {
@@ -22,16 +22,17 @@ import {
 } from './views/leads.js';
 import { localIsoDate, readLeadFields, readInteractionFields } from '../shared/leads.js';
 import { readMentorReviewForm } from '../shared/mentor-reviews.js';
+import { readOnboardingFields } from '../shared/onboarding.js';
 import { icon, initials } from './views/ui.js';
 import { downloadFormPdf } from '../shared/form-pdf.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ['signin', 'not-set-up', 'loading', 'app'];
-const TABS = new Set(['home', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'mentor-feedback', 'help', 'account']);
+const TABS = new Set(['home', 'onboarding', 'checkin', 'leads', 'log', 'sessions', 'feedback', 'mentor-feedback', 'help', 'account']);
 // Routes that highlight another tab in the bottom bar.
 const TAB_FOR = { log: 'leads', 'mentor-feedback': 'feedback' };
 // Sections reached through the "More" tab on phones.
-const MORE_TABS = new Set(['feedback', 'mentor-feedback', 'help', 'account']);
+const MORE_TABS = new Set(['feedback', 'mentor-feedback', 'help', 'account', 'onboarding']);
 
 // OAuth return error (e.g. Google account not invited): read before
 // supabase-js handles the URL, then tidy the address bar.
@@ -166,6 +167,7 @@ function render() {
     else if (tab === 'mentor-feedback') html = mentorFeedbackScreen();
     else if (tab === 'help') html = helpScreen();
     else if (tab === 'account') html = accountScreen(currentUser && currentUser.email);
+    else if (tab === 'onboarding') html = onboardingScreen();
     else html = homeScreen({ followUps: followUpsCard(today) });
   }
   const banner = flash
@@ -211,6 +213,7 @@ document.addEventListener('click', (e) => {
 async function refresh() {
   await data.loadMenteeRow();
   await data.loadAll();
+  await data.loadOnboarding();
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +257,7 @@ async function enter(session) {
       return;
     }
     await data.loadAll();
+    await data.loadOnboarding();
     render();
   } catch (err) {
     console.error(err);
@@ -351,6 +355,9 @@ async function onSubmit(form) {
   if (form.id === 'welcome-form') {
     const phone = (new FormData(form).get('phone') || '').toString().trim();
     if (phone !== (m.mentee.phone || '')) await data.updateMyPhone(phone);
+    if (m.onboardingAvailable && form.querySelector('[name="why_real_estate"]')) {
+      await data.saveMyOnboarding(readOnboardingFields(form));
+    }
     await data.acceptInvitation();
     await refresh();
     setFlash('You’re all set. Welcome to the program!');
@@ -398,6 +405,11 @@ async function onSubmit(form) {
     await data.loadMentorReviews();
     setFlash('Thanks — your feedback was sent.');
     go('#mentor-feedback');
+  } else if (form.id === 'onboarding-form') {
+    await data.saveMyOnboarding(readOnboardingFields(form));
+    await data.loadOnboarding();
+    setFlash('Your onboarding answers were saved.');
+    go('#account');
   } else if (form.id === 'phone-form') {
     await data.updateMyPhone((new FormData(form).get('phone') || '').toString().trim());
     await data.loadMenteeRow();
