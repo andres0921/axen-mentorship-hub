@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 
 const root = import.meta.dirname;
 
-// Multi-page build: mentor/admin app, mentee portal, auth confirm page.
+// Multi-page build: mentor/admin app, mentee portal, auth confirm page, public agent intake form.
 export default defineConfig({
   base: '/',
   publicDir: 'public', // public/assets/axen-logo-white.png -> dist/assets/axen-logo-white.png
@@ -17,6 +17,7 @@ export default defineConfig({
         main: resolve(root, 'index.html'),
         mentee: resolve(root, 'mentee/index.html'),
         confirm: resolve(root, 'auth/confirm/index.html'),
+        intake: resolve(root, 'intake/index.html'),
       },
     },
   },

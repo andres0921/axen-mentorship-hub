@@ -13,7 +13,9 @@
     { "source": "/mentee", "destination": "/mentee/index.html" },
     { "source": "/mentee/", "destination": "/mentee/index.html" },
     { "source": "/auth/confirm", "destination": "/auth/confirm/index.html" },
-    { "source": "/auth/confirm/", "destination": "/auth/confirm/index.html" }
+    { "source": "/auth/confirm/", "destination": "/auth/confirm/index.html" },
+    { "source": "/intake", "destination": "/intake/index.html" },
+    { "source": "/intake/", "destination": "/intake/index.html" }
   ],
   "headers": [
     {

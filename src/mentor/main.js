@@ -18,6 +18,7 @@ import {
   openAddMenteeModal, openEditMenteeModal, openProfileModal, updateSelfCheckInHint, prefillFromSelfCheckIn,
 } from './views/forms.js';
 import { renderAdminMentees, renderAdminGraduations, renderAdminMentorReviews } from './views/admin.js';
+import { renderIntakes, intakeUi, openLinkIntakeModal, newIntakeCount, INTAKE_URL } from './views/intakes.js';
 
 // Read an OAuth return error (e.g. Google account not invited) before
 // supabase-js handles the URL, then tidy the address bar.
@@ -297,6 +298,7 @@ function renderApp() {
   else if (view === 'admin-mentees') renderAdminMentees();
   else if (view === 'admin-graduations') renderAdminGraduations();
   else if (view === 'admin-mentor-reviews') renderAdminMentorReviews();
+  else if (view === 'intakes') renderIntakes();
   updateAdminNav();
 }
 setRenderer(renderApp);
@@ -304,6 +306,12 @@ setRenderer(renderApp);
 function updateAdminNav() {
   const pending = state.graduations.filter(g => g.status === 'submitted').length;
   document.querySelectorAll('[data-admin-only]').forEach(el => el.classList.toggle('hidden', !isAdmin()));
+  const intakeBadge = document.getElementById('intake-badge');
+  if (intakeBadge) {
+    const n = state.intakesAvailable ? newIntakeCount() : 0;
+    intakeBadge.textContent = n ? String(n) : '';
+    intakeBadge.classList.toggle('hidden', !n);
+  }
   const badge = document.getElementById('grad-badge');
   if (badge) {
     badge.textContent = pending ? String(pending) : '';
@@ -349,6 +357,31 @@ async function withButton(el, fn) {
 
 registerActions({
   'nav': (el) => navigate(el.dataset.view, { prefill: el.dataset.menteeId || null }),
+  'intake-filter': (el) => { intakeUi.filter = el.dataset.filter || 'new'; render(); },
+  'intake-toggle': (el) => { intakeUi.openId = intakeUi.openId === el.dataset.id ? null : el.dataset.id; render(); },
+  'copy-intake-link': (el) => withButton(el, async () => {
+    try {
+      await navigator.clipboard.writeText(INTAKE_URL);
+      const old = el.textContent;
+      el.textContent = 'Copied!';
+      setTimeout(() => { el.textContent = old; }, 2000);
+    } catch {
+      window.prompt('Copy the intake link:', INTAKE_URL);
+    }
+  }),
+  'intake-status': (el) => withButton(el, async () => {
+    await data.setIntakeStatus(el.dataset.id, el.dataset.status);
+    await data.loadFromSupabase();
+  }),
+  'intake-convert': (el) => withButton(el, async () => {
+    const intake = (state.intakes || []).find(i => i.id === el.dataset.id);
+    if (!intake) return;
+    if (!confirm(`Create a new mentee for ${intake.full_name}? Their contact info and onboarding answers will be copied over. No invite email is sent.`)) return;
+    const menteeId = await data.convertIntake(intake.id);
+    await data.loadFromSupabase();
+    if (menteeId) navigate('mentee', { menteeId });
+  }),
+  'intake-link': (el) => openLinkIntakeModal(el.dataset.id),
   'open-mentee': (el) => navigate('mentee', { menteeId: el.dataset.menteeId }),
   'filter-mentees': () => filterMentees(),
   'retry-load': () => reload(),
@@ -430,6 +463,32 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
     navigate(btn.dataset.view);
   });
 });
+// "Link intake to existing mentee" modal (delegated: the modal is re-created).
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || form.id !== 'link-intake-form') return;
+  e.preventDefault();
+  const menteeId = String(new FormData(form).get('menteeId') || '');
+  const slot = form.querySelector('[data-form-error]');
+  if (!menteeId) {
+    if (slot) { slot.textContent = 'Choose a mentee.'; slot.classList.remove('hidden'); }
+    return;
+  }
+  const btn = form.querySelector('[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    await data.convertIntake(form.dataset.intakeId, menteeId);
+    document.getElementById('modal-root').innerHTML = '';
+    await data.loadFromSupabase();
+    navigate('mentee', { menteeId });
+  } catch (err) {
+    if (slot) { slot.textContent = err && err.message ? err.message : String(err); slot.classList.remove('hidden'); }
+    else reportError(err);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 document.getElementById('add-mentee-btn').addEventListener('click', openAddMenteeModal);
 document.getElementById('fab-add').addEventListener('click', openAddMenteeModal);
 document.getElementById('profile-btn').addEventListener('click', openProfileModal);

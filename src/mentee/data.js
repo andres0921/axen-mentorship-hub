@@ -20,6 +20,9 @@ export const m = {
   leadsAvailable: true,
   reviews: [],
   reviewsAvailable: true,
+  onboarding: null,
+  onboardingPrefill: null,
+  onboardingAvailable: true,
 };
 
 const CHECK_IN_COLUMNS = [
@@ -196,4 +199,31 @@ export async function submitMentorReview(fields) {
     throw new Error(error.message);
   }
   throwIfError(error, 'Could not send your feedback');
+}
+
+// ---------------------------------------------------------------------------
+// Onboarding profile (migration 0011). Read/written only through the mentee's
+// own RPCs. If the migration isn't applied yet the portal falls back to the
+// original phone-only welcome screen.
+// ---------------------------------------------------------------------------
+export async function loadOnboarding() {
+  const { data, error } = await supabase.rpc('get_my_onboarding');
+  if (error) {
+    if (isMissingTable(error) || error.code === 'PGRST202' || /could not find the function/i.test(error.message || '')) {
+      m.onboardingAvailable = false;
+      m.onboarding = null;
+      m.onboardingPrefill = null;
+      return;
+    }
+    throwIfError(error, 'Could not load your onboarding answers');
+  }
+  m.onboardingAvailable = true;
+  m.onboarding = (data && data.profile) || null;
+  m.onboardingPrefill = (data && data.prefill) || null;
+}
+
+export async function saveMyOnboarding(fields) {
+  const { error } = await supabase.rpc('save_my_onboarding', { p_data: fields });
+  if (error && (error.code === '22023' || error.code === 'P0001')) throw new Error(error.message);
+  throwIfError(error, 'Could not save your onboarding answers');
 }
